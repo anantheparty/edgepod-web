@@ -1,0 +1,161 @@
+"""Browser smoke tests. Uses only the existing read-only status endpoint."""
+from pathlib import Path
+import os
+from playwright.sync_api import sync_playwright
+import sys
+root=Path(__file__).resolve().parent
+out=root/'.work'
+out.mkdir(exist_ok=True)
+public='--public' in sys.argv
+url=os.environ.get('PANEL_URL','http://127.0.0.1:5106/').rstrip('/')+'/'
+errors=[]
+with sync_playwright() as p:
+    b=p.chromium.launch(args=['--no-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader'])
+    def open_page(w,h,flat=False):
+        page=b.new_page(viewport={'width':w,'height':h},locale='zh-CN',reduced_motion='reduce',is_mobile=w<600,has_touch=w<600)
+        page.on('pageerror',lambda err: errors.append(err.stack))
+        page.on('console',lambda msg: errors.append(msg.text[:480]) if msg.type=='error' and not flat else None)
+        if not public:
+            page.route(url,lambda r:r.fulfill(path=out/'index.html',content_type='text/html'))
+        if flat:
+            page.add_init_script('''const orig=HTMLCanvasElement.prototype.getContext;
+            HTMLCanvasElement.prototype.getContext=function(type,...args){return type==='webgl2'?null:orig.call(this,type,...args)}''')
+        page.set_default_timeout(10000)
+        # Observe the browser's real audio graph without replacing playback.
+        page.add_init_script('''
+        window.filters=[];window.pans=[];
+        for(const [key,list] of [['createBiquadFilter',filters],['createStereoPanner',pans]]){
+          const fn=AudioContext.prototype[key];
+          AudioContext.prototype[key]=function(...args){const n=fn.apply(this,args);list.push(n);return n};
+        }
+        const compressor=AudioContext.prototype.createDynamicsCompressor;
+        AudioContext.prototype.createDynamicsCompressor=function(...args){
+          const n=compressor.apply(this,args);
+          window.analyser=this.createAnalyser();n.connect(analyser);return n;
+        };
+        window.level=()=>{
+          const samples=new Float32Array(analyser.fftSize);
+          analyser.getFloatTimeDomainData(samples);
+          return Math.sqrt(samples.reduce((s,v)=>s+v*v,0)/samples.length);
+        }
+        ''')
+        page.goto(url,wait_until='domcontentloaded',timeout=45000)
+        page.wait_for_selector('#sync[data-online=true]')
+        page.wait_for_selector('#loader',state='hidden')
+        assert page.locator('body.flat').count()==int(flat),errors
+        assert page.locator('.kpi').count()==6
+        return page
+    page=open_page(1440,900)
+    def shot(label):
+        page.wait_for_timeout(400)
+        page.screenshot(path=str(out/(('public-' if public else 'test-')+label+'.png')))
+        print('OK',label,flush=True)
+    page.wait_for_selector('#anchors button',state='visible')
+    assert page.locator('#anchors button:visible').count()==4
+    def check_level(name):
+        page.wait_for_selector(f'body[data-level={name}]')
+        page.wait_for_timeout(450)
+    check_level('rack')
+    assert not page.locator('#xray').count()
+    shot('rack')
+    assert page.get_attribute('#audio','aria-pressed')=='false'
+    page.click('#audio')
+    page.wait_for_selector('#audio[aria-pressed=true]')
+    page.wait_for_function('filters[0].frequency.value<1100 && pans.length===3')
+    if page.locator('#anchors [data-view]:not([data-view=router]) [data-online=true]').count():
+        page.wait_for_function('level()>0.00001')
+    print('rack audio',page.evaluate('[level(),filters[0].frequency.value]'),flush=True)
+    page.mouse.click(830,430)
+    check_level('exploded')
+    assert page.locator('#anchors button:visible').count()==4
+    assert not page.is_visible('#inspector')
+    page.wait_for_function('filters[0].frequency.value>5000')
+    print('open audio',page.evaluate('[level(),filters[0].frequency.value,pans.map(n=>n.pan.value)]'),flush=True)
+    shot('exploded')
+    page.mouse.move(840,460)
+    page.keyboard.down('Space')
+    assert page.locator('#lens').is_visible()
+    shot('lens')
+    page.keyboard.up('Space')
+    page.mouse.click(840,460)
+    check_level('inside')
+    page.click('#audio')
+    page.wait_for_selector('#audio[aria-pressed=false]')
+
+    assert 'GPU-2' in page.inner_text('#device')
+    assert page.is_visible('#heat')
+    page.click('[data-metric=util]')
+    page.click('[data-metric=temp]')
+    for x,y,part in ((445,265,'cpu'),(503,268,'ram')):
+        page.mouse.click(x,y)
+        assert page.get_attribute(f'[data-part={part}]','aria-pressed')=='true'
+        assert page.is_visible('#detail .partDetail')
+    shot('xray')
+    page.click('[data-slot="3"]')
+    assert page.get_attribute('[data-slot="3"]','aria-pressed')=='true'
+    shot('card')
+    page.click('#m4')
+    page.wait_for_selector('body.monitor #sample')
+    page.focus('#sample')
+    page.keyboard.press('ArrowLeft')
+    assert page.locator('figcaption output').text_content()
+    shot('history')
+    page.mouse.click(720,240)
+    page.wait_for_selector('body:not(.monitor) #inspector')
+    assert page.get_attribute('[data-slot="3"]','aria-pressed')=='true'
+    page.mouse.click(130,450)
+    check_level('exploded')
+    page.mouse.click(130,450)
+    check_level('rack')
+    for mode in ('exploded','inside'):
+        page.click('#anchors [data-view=agent]')
+        check_level(mode)
+    assert 'Agent' in page.inner_text('#device')
+    assert not page.is_visible('#heat')
+    page.click('[data-part=ram]')
+    assert '内存' in page.inner_text('.partDetail')
+    shot('agent')
+    page.click('#dock [data-view=router]')
+    assert 'RJ45' in page.inner_text('#detail')
+    page.click('nav [data-tab=topology]')
+    page.click('[data-link=lan3]')
+    assert page.locator('#connections button').count()==7
+    shot('topology')
+    page.click('nav [data-tab=scene]')
+    assert 'RJ45' in page.inner_text('#detail')
+    page.click('#close')
+    page.click('#layers')
+    page.uncheck('#labels')
+    page.keyboard.press('Escape')
+    page.click('#help')
+    assert page.locator('#manual').is_visible()
+    page.keyboard.press('Escape')
+    page.close()
+    page=open_page(390,844)
+    check_level('rack')
+    shot('mobile')
+    for mode in ('exploded','inside'):
+        page.tap('#dock [data-view=gpu2]')
+        check_level(mode)
+        if mode=='exploded':
+            shot('mobile-exploded')
+    page.tap('[data-slot="3"]')
+    shot('mobile-card')
+    page.tap('nav [data-tab=stats]')
+    page.wait_for_selector('body.monitor #sample')
+    shot('mobile-history')
+    page.touchscreen.tap(192,202)
+    page.wait_for_selector('body:not(.monitor) #inspector')
+    assert page.get_attribute('[data-slot="3"]','aria-pressed')=='true'
+    page.tap('#close')
+    check_level('exploded')
+    page.close()
+    if not public:
+        page=open_page(1024,768,flat=True)
+        page.click('#dock [data-view=gpu1]')
+        assert '4U' in page.inner_text('#detail')
+        shot('fallback')
+        page.close()
+    b.close()
+assert not errors,errors
+print('PASS',url,flush=True)

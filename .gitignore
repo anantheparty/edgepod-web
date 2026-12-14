@@ -1,0 +1,13 @@
+node_modules/
+.wrangler/
+.work/
+__pycache__/
+*.py[cod]
+*.log
+.env*
+!.env.example
+*.key
+*.pem
+bmc.json
+hosts.json
+reference-hardware.jpg

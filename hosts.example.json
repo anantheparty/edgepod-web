@@ -1,0 +1,6 @@
+{
+  "gpu1": {"ssh": "my-gpu-one"},
+  "gpu2": {"ssh": "my-gpu-two"},
+  "agent": {"ssh": "my-agent"},
+  "router": {"ssh": "my-router"}
+}
