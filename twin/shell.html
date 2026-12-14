@@ -40,6 +40,7 @@
     <div id="loader"><picture><source media="(max-width:600px) and (orientation:portrait)" srcset="data:image/webp;base64,{{rack-portrait}}"><img src="data:image/webp;base64,{{rack}}" alt=""></picture><span>正在接入三维场景</span></div>
     <div id="fallback" hidden></div>
     <div id="anchors"><svg id="leads" aria-hidden="true"></svg></div>
+    <div id="portPins" hidden role="group" aria-label="已接线端口"></div>
     <div id="tip" hidden></div><div id="lens" hidden><span></span></div>
     <div id="heading">
       <h2 id="title">机柜视图</h2>
@@ -99,7 +100,7 @@
   <div class="sidehead"><h2 id="help-title">操作说明</h2><form method="dialog"><button class="square" aria-label="关闭"><i data-icon="close"></i></button></form></div>
   <dl>
     <dt>机柜与展开</dt><dd>点击机柜中的设备，四台设备会旋转展开。再点一台查看内部，点击空白或按 Esc 逐级返回。按 R 收展机柜，0 返回机柜，1–4 选择设备。</dd>
-    <dt>旋转与透视</dt><dd>单指或左键拖动旋转，双指或滚轮缩放，右键平移。展开后按住空格可局部扫描。透视时点选 CPU、内存或 GPU 查看数据。内存条与卡位为示意，CPU 和内存显示整机读数。</dd>
+    <dt>旋转与透视</dt><dd>单指或左键拖动旋转，双指或滚轮缩放，右键平移。展开后按住空格可局部扫描。透视时点选 CPU、内存或 GPU 查看数据。点网口、插头或线缆查看对端和收发速率。内存条与卡位为示意，CPU 和内存显示整机读数。</dd>
     <dt>性能与链路</dt><dd>点底部读数或向上拉起性能面板，点上方横排设备切换曲线，点空白或下拉收起。机柜展开后可直接点选线缆或查看链路，光点表示活动链路上有采样流量。</dd>
     <dt>风扇声</dt><dd>点扬声器开启合成立体声，声像随设备位置变化。优先使用整机功率，缺少传感器时用 GPU 功耗或 CPU 负载估算。机柜视角会衰减高频。</dd>
     <dt>只读采集</dt><dd>服务器约每 5 秒采样，路由器约每 10 秒。短时失败显示重试及上次读数，连续三次失败或上次采样超过 45 秒显示采集不可达。机箱供电以 BMC 为准。</dd>

@@ -70,12 +70,18 @@ const hub=new T.Mesh(new T.PlaneGeometry(1.32,1.4),new T.MeshBasicMaterial({map:
 hub.rotation.order='YXZ';hub.rotation.x=-Math.PI/2;hub.position.y=.35;scene.add(hub);
 const at=(id,x,y,z)=>machines[id].localToWorld(V(x,y,z));
 let packed=false;
-function cable(key,from,to,bend,sag,depth,radius,color){
+function cable(key,bend,sag,depth,radius,color){
+  const link=linkData().find(l=>l.key===key);
+  const [from,to]=[link.from,link.to].map(id=>{
+    const p=mappedPort(id,key);
+    return [id,p.x,p.y,p.z+.06];
+  });
   const [a,b]=[from,to].map(s=>at(...s));
   const out=(id,n)=>V(0,0,n).applyQuaternion(machines[id].getWorldQuaternion(new T.Quaternion()));
   const c=group(scene);c.userData.link=key;
   for(const [port,p] of [[from,a],[to,b]]){
     const end=group(c);end.position.copy(p);end.quaternion.copy(machines[port[0]].getWorldQuaternion(new T.Quaternion()));
+    end.userData.port=mappedPort(port[0],key);
     box(end,0x161628,0,0,.13,.18,.127,.26,.019);
     box(end,paint(color),0,0,.28,radius*2.55,radius*2.4,.17,.023);
   }
@@ -92,10 +98,18 @@ function cable(key,from,to,bend,sag,depth,radius,color){
     const plugA=a.clone().add(out(from[0],.67)),plugB=b.clone().add(out(to[0],.67));
     const mid=plugA.clone().lerp(plugB,.5).multiplyScalar(.44);
     mid.y=.25+sag*.47;mid.x+=bend;mid.z+=depth-5;
-    path=[a,plugA,mid,plugB,b];
+    // Leave enough strain relief at the socket, then fan adjacent cables out.
+    const slack=([id,x,y,z])=>{
+      const lanes={gpu1:{ib0:.94,ib1:.35,lan1:-.94,dac1:-.3},
+        gpu2:{ib0:-.94,ib1:-.35,dac2:.3,lan2:.94},
+        agent:{lan3:-.61,dac2:.02,dac1:.54},router:{lan1:-.51,lan2:.07,lan3:.4}};
+      return at(id,x+lanes[id][key],y*.8,z+1.72);
+    };
+    path=[a,plugA,slack(from),mid,slack(to),plugB,b];
   }
   const curve=new T.CatmullRomCurve3(path);
   const mat=paint(color,42,0x696477).clone();
+  if(!packed){mat.transparent=true;mat.depthWrite=false}
   if(key.startsWith('ib')){
     const tex=document.createElement('canvas');tex.width=64;tex.height=64;
     const ctx=tex.getContext('2d');ctx.fillStyle='#161722';ctx.fillRect(0,0,64,64);
@@ -115,16 +129,12 @@ function cable(key,from,to,bend,sag,depth,radius,color){
 for(packed of [false,true]){
 arrange(+packed);scene.updateMatrixWorld();
 const white=0xe1e2ed;
-for(let i=0;i<2;i++){
-  const y=.254+i*.257;
-  cable('ib'+i,['gpu2',2,y,3.33],['gpu1',-2,y,3.33],.064-i*.07,-.45+i*.23,5.42-i*.38,.089,0x151524);
-}
-cable('dac2',['agent',1.5,.61,3.35],['gpu2',2,.77,3.33],-.4,-.07,5.43,.049,white);
-cable('dac1',['agent',1.902,.61,3.35],['gpu1',-2,.77,3.33],.094,.18,5.57,.046,white);
-cable('lan2',['router',-1.789,.336,1.118],['gpu2',1.94,1.234,3.33],-.08,.5,4.88,.038,0xffbf28);
-cable('lan1',['router',-1.546,.154,1.118],['gpu1',-1.95,1.254,3.33],.318,.16,5.22,.033,white);
-cable('lan3',['router',-1.303,.336,1.118],['agent',1.443,.34,3.35],.01,.91,4.52,.037,0xffc64a);
-
+for(let i=0;i<2;i++)cable('ib'+i,.064-i*.07,-.45+i*.23,5.42-i*.38,.089,0x151524);
+cable('dac2',-.4,-.07,5.43,.049,white);
+cable('dac1',.094,.18,5.57,.046,white);
+cable('lan2',-.08,.5,4.88,.038,0xffbf28);
+cable('lan1',.318,.16,5.22,.033,white);
+cable('lan3',.01,.91,4.52,.037,0xffc64a);
 }
 arrange(1);scene.updateMatrixWorld();
 let fold=1,first=true,opened=null;
@@ -142,7 +152,72 @@ const anchors=Object.keys(machines).map(id=>{
 const internalMaterials=new Set();
 for(const obj of [...Object.values(boards),...cards.map(o=>o.card)])obj.traverse(o=>internalMaterials.add(o.material));
 {{scanner.js}}
+// Separate touch targets for adjacent plugs. The projected point follows the
+// physical connector, while the label stays clear of the neighbouring labels.
+const pinLayer=$('#portPins');
+let pinDevice='',pins=[];
+function placePins(){
+  pinLayer.hidden=!xray||statsOpen||drawer>.03||suspended||flight||!$('#labels').checked||!$('#wires').checked;
+  if(pinLayer.hidden)return;
+  if(pinDevice!==view){
+    pinDevice=view;
+    const lines=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    lines.setAttribute('aria-hidden','true');pinLayer.replaceChildren(lines);
+    const links=linkData();
+    pins=ports[view].filter(p=>p.link).map(p=>{
+      const path=document.createElementNS(lines.namespaceURI,'g');
+      path.innerHTML='<path/><circle r="2.6"/>';
+      const label=document.createElement('button');
+      label.dataset.port=p.index;
+      label.addEventListener('pointerenter',e=>{
+        if(e.pointerType!=='touch'){hover={port:p,link:p.link};dirty=true}
+      });
+      label.addEventListener('pointerleave',()=>{if(hover?.port===p){hover=null;dirty=true}});
+      const l=links.find(l=>l.key===p.link),peer=l.from===view?l.to:l.from;
+      label.innerHTML=p.name+'<small>'+names[peer]+'</small>';
+      for(const el of [label,path])el.style.setProperty('--port',portTint(p.link));
+      lines.append(path);pinLayer.append(label);
+      return {p,path,label};
+    });
+  }
+  const m=machines[view],face=V(0,0,1).applyQuaternion(m.quaternion);
+  const facing=face.dot(camera.position.clone().sub(m.position))>0;
+  const maxX=W-side,center=at(view,0,0,0).project(camera);
+  const start=head+(mobile?100:145);
+  const bottom=mobile?head+$('#inspector').offsetTop-55:H-108;
+  const step=mobile?35:39,band=mobile?61:124;
+  for(const sign of [-1,1]){
+    const items=[];
+    for(const pin of pins){
+      const {p,path,label}=pin;
+      const point=at(view,p.x,p.y,p.z+.33).project(camera);
+      if((point.x<center.x?-1:1)!==sign)continue;
+      const x=(1+point.x)*W/2,y=(1-point.y)*H/2;
+      const hide=!facing||x<0||x>maxX||y<head||y>H||point.z>1||point.z<0;
+      label.hidden=hide;path.style.display=hide?'none':'';
+      if(!hide)items.push({...pin,x,y});
+    }
+    if(!items.length)continue;
+    items.sort((a,b)=>a.y-b.y);
+    const height=(items.length-1)*step;
+    if(height>bottom-start||maxX<290){
+      for(const item of items){item.label.hidden=true;item.path.style.display='none'}
+      continue;
+    }
+    const y0=clamp(items.reduce((sum,a)=>sum+a.y,0)/items.length-height/2,start,bottom-height);
+    const outer=sign>0?Math.max(...items.map(a=>a.x)):Math.min(...items.map(a=>a.x));
+    const left=clamp(outer+sign*(mobile?29:82)-(sign<0?band:0),mobile?7:18,maxX-band-(mobile?7:26));
+    for(const [i,{p,path,label,x,y}] of items.entries()){
+      const py=y0+i*step,end=left+(sign>0?0:band);
+      label.style.transform='translate('+Math.round(left)+'px,'+Math.round(py)+'px) translateY(-50%)';
+      label.setAttribute('aria-pressed',selectedPort===p);
+      path.firstChild.setAttribute('d','M'+x+' '+y+' L'+(end-sign*(mobile?6:17))+' '+py+' H'+end);
+      path.lastChild.setAttribute('cx',x);path.lastChild.setAttribute('cy',y);
+    }
+  }
+}
 function placeLabels(){
+  placePins();
   const visible=$('#labels').checked&&view==='all'&&!statsOpen&&drawer<.06&&!suspended&&(!flight||(!first&&flight.startFold===fold));
   $('#anchors').hidden=!visible;
   if(!visible)return;
@@ -182,17 +257,17 @@ function placeLabels(){
 const blend=T.MathUtils.lerp;
 function focus(instant=false){
   if(flight?.opening&&!instant)first=false;
-  endScan();hovered=null;labelsDirty=true;
+  endScan();hovered=null;labelsDirty=true;pinLayer.hidden=true;
   const gpu=view.startsWith('gpu'),packed=inRack();
   const w=packed?(mobile?12.62:14):xray?(view==='router'?6.4:8.1):mobile?23.5:24.5;
-  const h=packed?12.92:xray?(view==='router'?4.97:10.65):mobile?19.4:20.4;
+  const h=packed?12.92:xray?(view==='router'?5.32:11.64):mobile?19.4:20.4;
   const roomY=H-head-(mobile?(xray?$('#inspector').offsetHeight:0):0);
   const distance=Math.max(w/(W-side),h/Math.max(160,roomY))*H/(2*Math.tan(T.MathUtils.degToRad(camera.fov*.5)));
   controls.maxDistance=Math.max(62,distance*1.5);
   const yaw=packed?-.37:xray?outletYaw(view)-.174:-.39;
   const pitch=packed?12:xray?(gpu?64:55):mobile?43:45;
   arrange(+packed);
-  const target=packed?V(0,2.45,.91):xray?at(view,0,gpu?1.04:.33,0):V(0,mobile?.27:-.74,0);
+  const target=packed?V(0,2.45,.91):xray?at(view,0,gpu?1.04:.33,view==='router'?.29:.66):V(0,mobile?.27:-.74,0);
   arrange(fold);
   const opening=first&&animate()&&!document.hidden;
   if(first){
@@ -308,12 +383,17 @@ function syncModel(){
 function hit(e){
   const rect=canvas.getBoundingClientRect();pointer.set(2*(e.clientX-rect.left)/W-1,1-2*(e.clientY-rect.top)/H);
   ray.setFromCamera(pointer,camera);
-  const targets=scanning?[...cards.map(c=>c.card),...Object.values(boards)]:[...Object.values(machines),...(!statsOpen&&!rack&&!xray?wires.map(w=>w.c).filter(m=>m.visible):[])];
+  const targets=scanning?[...cards.map(c=>c.card),...Object.values(boards)]:Object.values(machines);
+  if(!scanning&&!statsOpen&&!rack){
+    for(const w of wires)if(w.c.visible&&(!xray||mappedPort(view,w.key)))targets.push(w.c);
+  }
   for(const h of ray.intersectObjects(targets,true)){
     if(scanning&&skins.has(h.object))continue;
     let selected=null,shown=true;
     for(let p=h.object;p;p=p.parent){
       if(!p.visible){shown=false;break}
+      const port=p.userData.port||p.userData.portInstances?.[h.instanceId];
+      if(xray&&!statsOpen&&port?.id===view)selected={id:view,port,link:port.link};
       if(!selected&&(p.userData.id||p.userData.link))selected=p.userData;
     }
     if(shown&&selected)return selected;
@@ -338,7 +418,8 @@ canvas.addEventListener('pointerup',e=>{
     else setStats(false);
     return;
   }
-  if(found?.link)selectCable(found.link);
+  if(found?.port)choosePort(found.port);
+  else if(found?.link)selectCable(found.link);
   else if(found?.id)selectView(found.id,found.slot??null,found.part??null);
   else back();
 });
@@ -351,10 +432,10 @@ canvas.addEventListener('pointermove',e=>{
   lastPick=performance.now();hover=hit(e);dirty=true;
   const tip=$('#tip');tip.hidden=!hover;canvas.style.cursor=hover?'pointer':'grab';
   if(!hover)return;
-  const {id,link,slot,part}=hover,g=readGpu(id,slot);
+  const {id,link,slot,part,port}=hover,g=readGpu(id,slot);
   const n=readNode(id),l=link&&linkData().find(item=>item.key===link);
   const info=!stale&&n?.online?(id==='router'?' · CPU '+n.cpu_load:n.has_gpu?' · '+n.gpus.length+' GPU · '+n.gpus.reduce((p,k)=>p+k.power,0).toFixed(1)+' W':' · CPU '+n.cpu_pct+'% · '+n.mem_used_gib+' GiB'):'';
-  tip.textContent=statsOpen?names[id]+' · 查看性能曲线':part?partText(id,part):link?l?.title+(l?.on?' · '+l.rate.toFixed(2)+' Mbps':''):names[id]+(slot==null?' · '+statusText(n)+info:' / GPU '+slot+' · '+(g?g.temp+'°C · '+g.util+'% · '+g.power+' W':'无遥测'));
+  tip.textContent=statsOpen?names[id]+' · 查看性能曲线':part?partText(id,part):port&&!link?port.name+' · 未映射':link?(xray?mappedPort(view,link).name+' → '+names[view===l.from?l.to:l.from]+' · ':'')+l?.title+(l?.on?' · '+l.rate.toFixed(2)+' Mbps':''):names[id]+(slot==null?' · '+statusText(n)+info:' / GPU '+slot+' · '+(g?g.temp+'°C · '+g.util+'% · '+g.power+' W':'无遥测'));
   tip.style.left=clamp(e.offsetX+14,8,W-tip.offsetWidth-8)+'px';tip.style.top=Math.max(4,e.offsetY-44-head)+'px';
 });
 canvas.addEventListener('pointerleave',()=>{$('#tip').hidden=true;down=null;hover=null;dirty=true;endScan()});
@@ -454,7 +535,7 @@ function draw(now){
     }
   }
   for(const w of wires){
-    w.c.visible=$('#wires').checked&&drawer<.025&&cut<.07&&(w.packed?fold>.81:fold<.012);
+    w.c.visible=$('#wires').checked&&drawer<.025&&(w.packed?fold>.81:fold<.012);
     w.photon.visible=w.c.visible&&w.rate>0&&moving;
     if(w.photon.visible){
       w.t=(w.t+dt*(.17+.109*Math.log10(1+w.rate)))%1;

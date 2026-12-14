@@ -10,7 +10,7 @@ stage.mkdir(exist_ok=True)
 document = (root / 'shell.html').read_text()
 logo = 'data:image/svg+xml;base64,' + b64encode((root / 'logo.svg').read_bytes()).decode()
 document = document.replace('{{logo-url}}', logo)
-for asset in ['style.css', 'audio.js', 'app.js', 'monitor.js', 'navigation.js', 'scene.js', 'scanner.js', 'hardware.js', 'rack.js', 'geist-LICENSE']:
+for asset in ['style.css', 'audio.js', 'app.js', 'ports.js', 'monitor.js', 'navigation.js', 'scene.js', 'scanner.js', 'hardware.js', 'rack.js', 'geist-LICENSE']:
     document = document.replace(f'{{{{{asset}}}}}', (root / asset).read_text())
 document = document.replace('{{geist}}', b64encode((root / 'geist.woff2').read_bytes()).decode())
 for name in ['rack', 'rack-portrait']:

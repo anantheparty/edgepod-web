@@ -69,7 +69,7 @@ function linkData(){
   const active=id=>!stale&&readNode(id)?.online&&!waiting(readNode(id));
   const link=(key,from,to,title,dev,nic2,check=true)=>{
     const n=nic(from,dev),on=!!(active(from)&&active(to)&&n?.state==='up'&&check&&(!nic2||nic(to,nic2)?.state==='up'));
-    return {key,title,from,to,on,dev,rate:on?n.rx_mbps+n.tx_mbps:0,n};
+    return {key,title,from,to,on,dev,nic2,rate:on?n.rx_mbps+n.tx_mbps:0,n};
   };
   const ib=i=>['gpu1','gpu2'].every(id=>/ACTIVE\b/.test(readNode(id)?.ib?.[i]?.state));
   return [
@@ -82,6 +82,7 @@ function linkData(){
     link('lan3','agent','router','1G 管理网','ens17f0')
   ];
 }
+{{ports.js}}
 const gauges=[
   ['server','在线节点','#5ce4bf','online_nodes','total_nodes'],
   ['gpu','在线 GPU','#a98aff','online_gpus','total_gpus'],
@@ -213,6 +214,7 @@ function renderInspector(){
     b.querySelector('b').textContent=unit(load[b.dataset.part],'%');
     b.setAttribute('aria-pressed',activePart===b.dataset.part);
   }
+  if(selectedPort)html+=portDetail(selectedPort);
   if(activePart){
     const cpu=activePart==='cpu';
     html+='<div class="partDetail"><small>整机 · '+(cpu?'CPU':'内存')+'</small>'+
@@ -223,9 +225,10 @@ function renderInspector(){
   }
   if(view==='router'){
     if(live)html+=line('RouterOS',n.version)+line('CPU 负载',n.cpu_load)+line('可用内存',n.free_mem)+line('总内存',n.total_mem)+line('运行时间',n.uptime);
-    html+=line('端口','16 × RJ45 / 2 × SFP+');
+    html+=line('端口','16 × RJ45 / 2 × SFP+')+portButtons();
   }else{
     if(n.has_gpu)html+=gpuPanel(n);
+    html+=portButtons();
     html+='<h3>主机</h3>'+line('处理器',n.cpu_model);
     if(live){
       html+=meter('CPU 负载',n.cpu_pct,n.cpu_pct+'%')+meter('内存',n.mem_pct,n.mem_used_gib+' / '+n.mem_total_gib+' GiB','#64d5fb')+

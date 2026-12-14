@@ -100,7 +100,20 @@ for(let j=0;j<5;j++){
   const a=j*Math.PI*.4;
   orb.position.set(8.745*Math.sin(a),-.54,8.745*Math.cos(a));orb.scale.set(.91,.41,1);accents.add(orb);
 }
+// Outline only the socket being inspected, including unused ports.
+const socketFrame=new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry()),
+  new T.LineBasicMaterial({transparent:true,depthWrite:false,depthTest:false}));
+socketFrame.visible=false;socketFrame.renderOrder=5;scene.add(socketFrame);
 function drawEffects(dt,now,moving){
+  const port=xray&&!statsOpen&&cut>.5&&(hover?.port||(hover?.link&&mappedPort(view,hover.link))||selectedPort);
+  socketFrame.visible=!!port;
+  if(port){
+    const depth=port.link&&$('#wires').checked ? .4 : .08;
+    socketFrame.position.copy(at(view,port.x,port.y,port.z+depth*.5));
+    socketFrame.quaternion.copy(machines[view].quaternion);
+    socketFrame.scale.set(port.w+.015,port.h+.015,depth);
+    socketFrame.material.color.set(port.link?portTint(port.link):'#e4eaff');
+  }
   const active=statsOpen?(hover?.id||statDevice):hovered||hover?.id||(!xray&&!rack?lead:null);
   for(const [id,{outline,skin}] of Object.entries(borders)){
     outline.visible=!scanning&&active===id&&hover?.slot==null&&!hover?.part&&(!xray||statsOpen);
@@ -114,7 +127,10 @@ function drawEffects(dt,now,moving){
   for(const w of wires){
     if(!w.c.visible)continue;
     const selected=selectedLink===w.key||hover?.link===w.key;
-    w.mat.emissive.set(selected?0x862dff:w.rate>0?0x191940:0x000000);
+    const connected=xray&&mappedPort(view,w.key);
+    const dim=connected?(selectedLink ? .27 : .64):.18;
+    w.mat.opacity=selected?1:1-cut*(1-dim);
+    w.mat.emissive.set(selected?0x8749ff:connected&&w.key.startsWith('ib')?0x383259:w.rate>0?0x191940:0x000000);
   }
   if(moving){
     accents.rotation.y-=dt*.228;

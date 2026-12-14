@@ -54,7 +54,7 @@ function updateView(){
   render();twin?.focus();
 }
 function clearSelection(){
-  view='all';xray=false;activePart=null;selectedSlot=null;selectedLink=null;
+  selectedPort=null;view='all';xray=false;activePart=null;selectedSlot=null;selectedLink=null;
 }
 function resetRack(){
   if(statsOpen){setStats(false);return}
@@ -68,7 +68,7 @@ function selectView(id,slot=null,part=null){
   if(id==='all'){resetRack();return}
   if(rack&&!document.body.classList.contains('flat')){expand(id);return}
   const changed=view!==id||!xray;
-  rack=false;view=id;selectedSlot=slot;selectedLink=null;activePart=part;xray=true;
+  selectedPort=null;rack=false;view=id;selectedSlot=slot;selectedLink=null;activePart=part;xray=true;
   if(changed)updateView();else render();
   if(changed||part)$('#detail').scrollTop=0;
   if(slot!=null&&matchMedia('(max-width:760px)').matches)$('#detail').scrollTop=$('.slots').offsetTop-8;
@@ -80,7 +80,8 @@ function back(){
   if(!rack)resetRack();
 }
 function selectCable(key){
-  if(statsOpen||rack||xray)return;
+  if(statsOpen||rack)return;
+  if(xray){choosePort(mappedPort(view,key));return}
   selectedLink=key===selectedLink?null:key;
   toggleLinks(true);
 }
@@ -92,6 +93,7 @@ document.addEventListener('click',e=>{
   if(slot!=null)selectView(view,+slot===selectedSlot?null:+slot);
   if(part)selectView(view,null,activePart===part?null:part);
   if(link)selectCable(link);
+  if(b.dataset.port!=null)choosePort(ports[view]?.[+b.dataset.port]);
   if(chart){chartIndex=+chart;renderStats()}
   if(kind){
     metric=kind;$$('[data-metric]').forEach(el=>el.setAttribute('aria-pressed',el===b));

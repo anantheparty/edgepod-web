@@ -32,6 +32,7 @@ function buildHardware() {
     for(const list of sets.values()){
       if(list.length<2)continue;
       const inst=new T.InstancedMesh(list[0].geometry,list[0].material,list.length);
+      if(list.some(obj=>obj.userData.port))inst.userData.portInstances=list.map(obj=>obj.userData.port);
       list.forEach((obj,i)=>{obj.updateMatrix();inst.setMatrixAt(i,obj.matrix);obj.removeFromParent()});
       inst.computeBoundingSphere();parent.add(inst);
     }
@@ -146,11 +147,13 @@ function buildHardware() {
     panel(g,violetGlow,0,-.572,-3.44,9,2.4,true);
     batch(g);
   }
-  function port(g,x,y,z,w,h,led){
+  function port(g,p,led){
+    const {x,y,z,w,h}=p,start=g.children.length;
     box(g,steelGray,x,y,z,w,h,.065);
     box(g,black,x,y,z+.035,w*.84,h*.77,.025);
     for(let i=-2;i<=2;i++)box(g,gold,x+i*w*.105,y-h*.21,z+.05,.009,h*.16,.008);
     box(g,led,x+w*.35,y+h*.38,z+.046,.032,.017,.012);
+    for(let i=start;i<g.children.length;i++)g.children[i].userData.port=p;
   }
   function chassis(g,h,led){
     box(g,dark,0,.075,0,4.51,.14,6.43,.025);
@@ -247,11 +250,11 @@ function buildHardware() {
     }
     for(const s of [-1,1]){
       panel(body,vent,s*2,.99,3.232,.399,1.23);
-      for(let i=0;i<3;i++)port(body,s*2,.25+i*.26,3.27,.334,.22,led);
       box(body,dark,s*2,1.265,3.25,.253,.53,.082);
       for(let i=0;i<8;i++)box(body,rim,s*2,1.058+.06*i,3.3,.211,.021,.024);
       for(let j=0;j<3;j++)box(body,led,s*2,1.5-j*.061,3.31,.07,.029,.022);
     }
+    for(const p of ports[id])port(body,p,led);
     const pcb=board(g,id,.263,6.09);
     for(const side of [-1,1])processorBank(pcb,id,side*1.01,-2.467,.91,.98);
     for(const side of [-1,1])box(pcb,rim,side*1.01,.61,-2.46,1.03,.62,.96);
@@ -309,8 +312,7 @@ function buildHardware() {
     }
     box(g,0x414fb5,.51,.237,3.33,.41,.154,.092);
     panel(g,vent,1.58,.453,3.25,1.27,.69);
-    for(let i=0;i<4;i++)port(g,1.171+i*.272,.34,3.29,.246,.236,led);
-    for(let i=0;i<2;i++)port(g,1.5+i*.402,.61,3.29,.37,.19,led);
+    for(const p of ports.agent)port(g,p,led);
     batch(g);
   }
   function router(g){
@@ -335,8 +337,7 @@ function buildHardware() {
       for(let i=0;i<9;i++)box(pcb,steelGray,x+(i-4)*.093,.349,-.11,.044,.1,.661);
     }
     batch(pcb);
-    for(let i=0;i<8;i++)for(let row=0;row<2;row++)port(g,-1.789+i*.243+(i>3?.062:0),.154+row*.182,1.055,.232,.173,led);
-    for(let i=0;i<2;i++)port(g,.484+i*.331,.238,1.046,.295,.212,led);
+    for(const p of ports.router)port(g,p,led);
     for(let i=0;i<18;i++)box(g,rim,1.055+i*.057,.352,1.046,.018,.095,.013).rotation.z=-.65;
     for(const s of [-1,1])for(let i=0;i<27;i++)box(g,rim,s*2.165,.29,-.81+i*.056,.012,.141,.02).rotation.x=.67;
     for(let i=0;i<3;i++)box(g,led,-2.033,.169+i*.069,1.054,.066,.031,.02);

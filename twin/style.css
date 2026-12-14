@@ -671,3 +671,37 @@ body[data-level=exploded] #world{mask-image:linear-gradient(#000 0% 93%,transpar
 .monitor #world{cursor:pointer}
 @media(max-width:760px){.statgrid .charts{min-height:clamp(198px,27dvh,290px)}}
 }
+@layer ports{
+.portGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.portGrid button{
+ display:flex;flex-direction:column;gap:4px;min-height:39px;font-size:11px;
+ background:#aab3f808;border:1px solid var(--line);border-radius:7px;color:#dfe3ff
+}
+.portGrid button::before{content:"";width:15px;height:3px;border-radius:2px;background:var(--port)}
+.portGrid button:hover,.portGrid button[aria-pressed=true]{border-color:var(--port);background:color-mix(in oklab,var(--port) 15%,transparent)}
+.routerPorts{grid-template-rows:repeat(2,1fr);grid-auto-flow:column;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px}
+.routerPorts button:nth-child(n+17){grid-row:3;grid-column:span 4}
+.routerPorts button:nth-child(17){grid-column:1/5}
+.routerPorts button:nth-child(18){grid-column:5/9}
+.portDetail{margin-top:10px;border-radius:12px;padding:12px;background:linear-gradient(125deg,color-mix(in oklab,var(--port) 12%,#101426),#0c102099);border:1px solid color-mix(in oklab,var(--port) 35%,transparent)}
+.portDetail>strong{display:flex;gap:8px;align-items:center;color:var(--port);font-size:15px}
+.portDetail .line{margin:5px 0}
+.portDetail p,.portDetail small{font-size:11px;margin-top:8px;color:#b2b9d1;display:block}
+.portRates{display:grid;grid-template-columns:1fr 1fr;gap:8px;border-top:1px solid var(--line);padding-top:8px;font-size:11px;color:#c2c4dd}
+.portRates b{display:block;font-size:17px;color:var(--port);font-weight:520}
+}
+@layer ports{
+#portPins{pointer-events:none;position:absolute;inset:calc(-1 * var(--head)) 0 0;overflow:hidden}
+#portPins svg{position:absolute;inset:0;width:100%;height:100%}
+#portPins path{fill:none;stroke:var(--port);stroke-opacity:.67;stroke-width:1}
+#portPins circle{fill:var(--port);stroke:#101126;stroke-width:1}
+#portPins button{pointer-events:auto;position:absolute;inset:0 auto auto 0;display:flex;justify-content:space-between;padding:0 10px;gap:3px;width:124px;height:32px;font-size:12px;color:var(--port);border:1px solid color-mix(in oklab,var(--port) 35%,transparent);border-radius:8px;background:#13152ce8;backdrop-filter:blur(8px)}
+#portPins small{font-size:11px;color:#c5c7de}
+#portPins button:is(:hover,:focus-visible,[aria-pressed=true]){border-color:var(--port);background:color-mix(in oklab,var(--port) 20%,#11112a)}
+#portPins button[aria-pressed=true]{box-shadow:0 0 15px color-mix(in oklab,var(--port) 32%,transparent)}
+.flat #portPins,.monitor #portPins{display:none}
+@media(max-width:760px){
+ #portPins button{width:61px;padding:0 2px;height:31px;font-size:11px;justify-content:center}
+ #portPins small{display:none}
+}
+}

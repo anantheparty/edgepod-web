@@ -86,11 +86,30 @@ with sync_playwright() as p:
     assert page.is_visible('#heat')
     page.click('[data-metric=util]')
     page.click('[data-metric=temp]')
-    for x,y,part in ((445,265,'cpu'),(503,268,'ram')):
+    for x,y,part in ((450,242,'cpu'),(500,235,'ram')):
         page.mouse.click(x,y)
         assert page.get_attribute(f'[data-part={part}]','aria-pressed')=='true'
         assert page.is_visible('#detail .partDetail')
     shot('xray')
+    page.wait_for_selector('#portPins button:visible')
+    assert page.locator('#portPins button:visible').count()==4
+    assert page.locator('.portGrid button').count()==7
+    def check_port(port,*texts):
+        page.wait_for_selector(f'.portGrid [data-port="{port}"][aria-pressed=true]',state='attached',timeout=3000)
+        detail=page.inner_text('.portDetail')
+        assert all(t in detail for t in texts),detail
+        assert page.get_attribute('body','data-level')=='inside'
+        assert not page.is_visible('#connections')
+    # Pick a bare socket, a connected plug and a cable in the WebGL canvas.
+    page.mouse.click(444,575)
+    check_port(3,'端口 2','未映射')
+    page.mouse.click(692,540)
+    check_port(6,'管理网','CCR2004')
+    page.mouse.click(727,633)
+    check_port(4,'25G DAC','Agent','ens9f1np1')
+    page.click('#portPins [data-port="2"]')
+    check_port(2,'NDR 2','GPU-1','ibs108')
+    shot('ports')
     page.click('[data-slot="3"]')
     assert page.get_attribute('[data-slot="3"]','aria-pressed')=='true'
     shot('card')
@@ -128,8 +147,22 @@ with sync_playwright() as p:
     page.click('[data-part=ram]')
     assert '内存' in page.inner_text('.partDetail')
     shot('agent')
+    page.click('#portPins [data-port="4"]')
+    check_port(4,'GPU-2','ens9f1np1')
+    assert page.locator('#portPins button:visible').count()==3
     page.click('#dock [data-view=router]')
     assert 'RJ45' in page.inner_text('#detail')
+    page.wait_for_selector('#portPins button:visible:has-text("RJ45")')
+    assert page.locator('.portGrid button').count()==18
+    assert page.locator('#portPins button:visible').count()==3
+    page.mouse.click(521,496)
+    check_port(13,'RJ45 · 13','未映射')
+    page.mouse.click(520,505)
+    check_port(12,'RJ45 · 14','未映射')
+    page.click('#portPins [data-port="1"]')
+    check_port(1,'GPU-2','ens31f0')
+    page.click('.portGrid [data-port="17"]')
+    check_port(17,'SFP+ · 2','未映射')
     page.click('#close')
     check_level('exploded')
     assert page.locator('nav button').count()==2
@@ -154,7 +187,11 @@ with sync_playwright() as p:
         check_level(mode)
         if mode=='exploded':
             shot('mobile-exploded')
+    page.tap('#portPins [data-port="6"]')
+    check_port(6,'管理网','CCR2004')
+    shot('mobile-port')
     page.tap('[data-slot="3"]')
+    assert not page.locator('.portDetail').count()
     shot('mobile-card')
     page.tap('nav [data-tab=stats]')
     page.wait_for_selector('body.monitor #sample')
