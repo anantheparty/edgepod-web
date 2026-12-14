@@ -31,10 +31,11 @@ const names={gpu1:'GPU-1',gpu2:'GPU-2',agent:'Agent',router:'CCR2004'};
 const time=t=>new Date(t).toLocaleTimeString('zh-CN',{hour12:false});
 const clock=()=>$('#clock').textContent=time(Date.now());clock();setInterval(clock,1000);
 const circleOrder=['gpu1','gpu2','agent','router'];
-const angleOf=id=>[0,Math.PI/2,Math.PI,-Math.PI/2][circleOrder.indexOf(id)];
+// Each port faces the centre from the moment its tray is deployed.
+const outletYaw=id=>[Math.PI/2,0,-Math.PI/2,Math.PI][circleOrder.indexOf(id)];
 let rack=true,lead='gpu2',statsOpen=false,activePart=null;
-const inRack=()=>rack&&tab==='scene';
-let snapshot=null,stale=true,twin=null,tab='scene',view='all',xray=false,metric='temp',selectedSlot=null,selectedLink=null,chartIndex=2;
+const inRack=()=>rack;
+let snapshot=null,stale=true,twin=null,statDevice='all',view='all',xray=false,metric='temp',selectedSlot=null,selectedLink=null,chartIndex=2;
 const soundscape=createSoundscape();
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 $('#motion').checked=!reduced.matches;
@@ -87,20 +88,27 @@ const gauges=[
   ['activity','GPU 利用率','#ac8eff','avg_gpu_util','%','gpu_util'],
   ['memory','显存占用','#64d5fb','vram_used_gib','GiB','vram_gib'],
   ['bolt','GPU 功耗','#ffbd6d','gpu_power_w','W','power_w'],
-  ['temp','最高温度','#ff897d','max_temp_c','°C','max_temp']
+  ['temp','最高温度','#ff897d','max_temp_c','°C','max_temp'],
+  ['cpu','CPU 负载','#b998ff','cpu','%','cpu'],
+  ['memory','内存占用','#50dfef','ram','%','ram'],
+  ['network','接收速率','#59e7b7','rx_mbps','Mbps','rx_mbps'],
+  ['network','发送速率','#ffd390','tx_mbps','Mbps','tx_mbps'],
+  ['activity','采集耗时','#f9b378','rtt_ms','ms','rtt_ms'],
+  ['memory','空闲内存','#58e1b2','free_mib','MiB','free_mib']
 ];
-function graph(idx,large=false){
-  const [,,color,,,field]=gauges[idx],history=snapshot?.history||[];
-  const samples=history.filter(d=>d.gpu_count>0);
-  if(!samples.length)return '<div class="segs"></div>';
+function graph(idx,large=false,history=snapshot?.history||[],prefix='sm'){
+  const [,,color,,,field]=gauges[idx];
+  const valid=d=>Number.isFinite(d[field])&&(idx>5||d.gpu_count>0);
+  const samples=history.filter(valid);
+  if(!samples.length)return large?'<span class="emptyPlot">当前时段暂无采样</span>':'';
   const W=large?960:180,H=large?170:20,pad=large?8:2,points=samples.map(d=>d[field]);
   let low=Math.min(...points),high=Math.max(...points);
   if(high-low<1){low=Math.max(0,low-.5);high=low+1}
-  const id=(large?'lg':'sm')+idx;
+  const id=(large?'lg':prefix)+idx;
   let path='',area='',lastX;
   const end=history.at(-1).ts;
   for(const d of history){
-    if(!d.gpu_count){if(lastX!=null)area+='L'+lastX+' '+H+'Z';lastX=null;continue}
+    if(!valid(d)){if(lastX!=null)area+='L'+lastX+' '+H+'Z';lastX=null;continue}
     const x=+(W*(1-(end-d.ts)/Math.max(600,end-history[0].ts))).toFixed(2);
     const y=+(H-pad-(d[field]-low)/(high-low)*(H-pad*2)).toFixed(2);
     path+=(lastX==null?'M':'L')+x+' '+y;area+=(lastX==null?'M'+x+' '+H:'')+'L'+x+' '+y;lastX=x;
@@ -111,7 +119,7 @@ function graph(idx,large=false){
 }
 function renderMetrics(){
   const s=snapshot?.summary;
-  gauges.forEach(([glyph,label,tint,key,unit],i)=>{
+  gauges.slice(0,6).forEach(([glyph,label,tint,key,unit],i)=>{
     let b=$('#m'+i);
     if(!b){
       b=document.createElement('button');b.id='m'+i;b.className='kpi';b.style.setProperty('--tint',tint);
@@ -127,7 +135,7 @@ function renderMetrics(){
 function render(){
   renderMetrics();twin?.syncModel();
   if(view!=='all')renderInspector();
-  if(tab==='topology')renderLinks();
+  if(!$('#connections').hidden)renderLinks();
   if(statsOpen&&!$('#sample')?.matches(':active'))renderStats();
   soundscape.sample();
   if(document.body.classList.contains('flat'))renderFallback();
@@ -247,43 +255,7 @@ function renderLinks(){
     }).join('')+
     '<p class="sub">线缆接法与端口配对为示意。流量取自左列设备对应网卡，显示收发合计。</p>');
 }
-function renderStats(){
-  const val=snapshot?.summary,box=$('#statContent');
-  const history=snapshot?.history||[],g=gauges[chartIndex];
-  const vals=history.filter(h=>h.gpu_count>0).map(h=>h[g[5]]);
-  const max=vals.length?Math.max(...vals):'—',min=vals.length?Math.min(...vals):'—';
-  const content=Object.entries(names).map(([id,name])=>{
-    const n=readNode(id),ok=n?.online&&!stale;
-    const sub=id==='router'?'MikroTik CCR2004':n?.cpu_model;
-    return `<button class="summary glass" data-view="${id}" data-key="${id}"><strong>${name}${badge(n)}</strong><small>${esc(sub)}</small>${ok?id==='router'?line('CPU',n.cpu_load)+line('可用内存',n.free_mem):
-      meter('CPU',n.cpu_pct,n.cpu_pct+'%')+meter('内存',n.mem_pct,n.mem_used_gib+' / '+n.mem_total_gib+' GiB','#64d5fb'):
-      '<span class="note">'+esc(!stale&&n?.bmc_note||'暂无读数')+'</span>'}<span class="more">检视设备 ${icon('next')}</span></button>`;
-  }).join('');
-  const slider=box.querySelector('#sample');
-  const pinned=slider&&+slider.value<+slider.max?Number(slider.dataset.ts):null;
-  const prevIdx=pinned?Math.max(0,history.findIndex(h=>h.ts>=pinned)):history.length-1;
-  replaceContent(box,`<div class="statsbody">
-    <h2>性能监控 <small>最近 10 分钟 · 每 5 秒采样</small></h2>
-    <div class="statgrid"><section class="glass charts">
-    <div class="choose">${gauges.slice(2).map((item,i)=>`<button aria-pressed="${chartIndex===i+2}" data-chart="${i+2}" data-key="chart${i}">${icon(item[0])}${item[1]}</button>`).join('')}</div>
-    <div class="line"><strong class="statnow">${!stale&&val?.online_gpus?val[g[3]]:'—'} ${g[4]}</strong><small>最低 ${min}　最高 ${max} ${g[4]}</small></div>
-    <figure><div class="plot" style="--tint:${g[2]}">${graph(chartIndex,true)}<i></i>
-    <input id="sample" data-key="sample" type="range" min="0" max="${Math.max(0,history.length-1)}" value="${prevIdx}" aria-label="历史采样点"></div>
-    <figcaption><span>−10 min</span><output for="sample"></output><span>最新</span></figcaption></figure>
-    </section>
-
-    <div class="summaries">${content}</div></div>
-    </div>`);
-  const range=$('#sample'),plot=$('.plot');
-  range.style.width=Math.min(100,100*(history.at(-1)?.ts-history[0]?.ts)/600)+'%';
-  function inspect(){
-    const point=history[+range.value];range.dataset.ts=point?.ts||0;
-    const title=point?time(point.ts*1000)+'　'+(point.gpu_count?point[g[5]]+' '+g[4]+' · '+point.gpu_count+' GPU'+(point.delayed?' · 复用上次采样':''):'无遥测'):'等待历史采样';
-    $('figcaption output').textContent=title;range.setAttribute('aria-valuetext',title);
-    plot.style.setProperty('--cursor',(point?100*(history.at(-1).ts-point.ts)/Math.max(600,history.at(-1).ts-history[0].ts):0)+'%');
-  }
-  range.oninput=inspect;inspect();
-}
+{{monitor.js}}
 function renderFallback(){
   $('#fallback').innerHTML='<p>当前环境无法显示 WebGL 2，已切换至设备列表。</p>'+Object.entries(names).map(([id,name])=>'<button data-view="'+id+'" class="glass">'+name+badge(readNode(id))+'</button>').join('');
 }
@@ -310,7 +282,7 @@ document.onfullscreenchange=()=>{
 document.addEventListener('keydown',e=>{
   if(e.ctrlKey||e.metaKey||e.altKey||e.repeat||(e.target.matches?.('input')&&e.key!=='Escape')||$('#manual').open||$('#settings').matches(':is(:popover-open,.\\:popover-open)'))return;
   if(e.key==='Escape')back();
-  if(e.key.toLowerCase()==='r')$('#rack').click();
+  if(!statsOpen&&e.key.toLowerCase()==='r')$('#rack').click();
   if(e.key==='0')resetRack();
   if(/^[1-4]$/.test(e.key))selectView(circleOrder[+e.key-1]);
 });

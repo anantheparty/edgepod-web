@@ -22,12 +22,12 @@ const {arrange,swing,machines,ledMats,glowTex,group,box,paint,light}=buildHardwa
 
 // A perspective grid, concentric instrument marks and a sparse particle field.
 const floor=new T.Mesh(new T.PlaneGeometry(150,150),new T.ShaderMaterial({
-  uniforms:{clock:{value:0},expanded:{value:0}},transparent:true,depthWrite:false,vertexShader:`
+  uniforms:{row:{value:0},clock:{value:0},expanded:{value:0}},transparent:true,depthWrite:false,vertexShader:`
     varying vec2 uvWorld;
     void main(){uvWorld=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
   `,fragmentShader:`
     varying vec2 uvWorld;
-    uniform float clock,expanded;
+    uniform float clock,expanded,row;
     float line(float v, float w){return 1.-smoothstep(0.,w,abs(v)/max(fwidth(v),.0001));}
     float grid(vec2 p){
       vec2 f=abs(fract(p-.5)-.5)/fwidth(p);
@@ -51,7 +51,7 @@ const floor=new T.Mesh(new T.PlaneGeometry(150,150),new T.ShaderMaterial({
       float circuit=(line(r-1.27,2.)+line(r-1.53,1.2)*step(.4,sin(a*24.+clock))+
         (line(gap-.081,1.35)+line(gap,1.6))*smoothstep(1.24,1.29,r)*(1.-smoothstep(3.3,5.6,r)));
       float hub=expanded*(circuit*.84+.53*exp(-r*1.1));
-      gl_FragColor=vec4(mix(vec3(.485,.417,1.),vec3(.62,.83,1.),min(hub,1.)),min(.97,intensity+energy+hub)*fade);
+      gl_FragColor=vec4(mix(vec3(.485,.417,1.),vec3(.62,.83,1.),min(hub,1.)),min(.97,intensity+energy+hub)*fade*(1.-row));
     }`
 }));
 floor.rotation.x=-Math.PI/2;floor.position.y=-.59;scene.add(floor);
@@ -88,7 +88,7 @@ function cable(key,from,to,bend,sag,depth,radius,color){
       V((a.x+b.x)*.51+bend*.39,y-.19,depth+.28),V(outB.x*.8,y+.13,depth+.22),outB,b.clone().add(out(to[0],.4)),b];
     if(Math.abs(a.x-b.x)<1.5)path=[a,outA,V(a.x*.83,(a.y+b.y)*.5,depth),V(b.x*.83,b.y-.19,depth+.17),outB,b];
   }else{
-    // In topology mode every connector faces the hub.
+    // Every deployed tray faces the cable hub.
     const plugA=a.clone().add(out(from[0],.67)),plugB=b.clone().add(out(to[0],.67));
     const mid=plugA.clone().lerp(plugB,.5).multiplyScalar(.44);
     mid.y=.25+sag*.47;mid.x+=bend;mid.z+=depth-5;
@@ -113,7 +113,7 @@ function cable(key,from,to,bend,sag,depth,radius,color){
   wires.push({key,c,curve,photon,mat,tube,packed,t:Math.random(),rate:0});
 }
 for(packed of [false,true]){
-arrange(+packed,+!packed);scene.updateMatrixWorld();
+arrange(+packed);scene.updateMatrixWorld();
 const white=0xe1e2ed;
 for(let i=0;i<2;i++){
   const y=.254+i*.257;
@@ -127,7 +127,7 @@ cable('lan3',['router',-1.303,.336,1.118],['agent',1.443,.34,3.35],.01,.91,4.52,
 
 }
 arrange(1);scene.updateMatrixWorld();
-let fold=1,inward=0,first=true,opened=null;
+let fold=1,first=true,opened=null;
 let W,H,head=0,side=0,cut=0,last=0,flight=null,dirty=true,suspended=false,hover=null,down=null,mobile=false;
 const ray=new T.Raycaster(),pointer=new T.Vector2();
 const anchors=Object.keys(machines).map(id=>{
@@ -143,7 +143,7 @@ const internalMaterials=new Set();
 for(const obj of [...Object.values(boards),...cards.map(o=>o.card)])obj.traverse(o=>internalMaterials.add(o.material));
 {{scanner.js}}
 function placeLabels(){
-  const visible=$('#labels').checked&&view==='all'&&!statsOpen&&!suspended&&(!flight||(!first&&flight.startFold===fold));
+  const visible=$('#labels').checked&&view==='all'&&!statsOpen&&drawer<.06&&!suspended&&(!flight||(!first&&flight.startFold===fold));
   $('#anchors').hidden=!visible;
   if(!visible)return;
   const cabinet=inRack();
@@ -166,7 +166,7 @@ function placeLabels(){
     const offset=cabinet?(mobile?47:s<0?W*.23:Math.min(174,W*.13)):mobile?21:Math.min((W-side)*.136,203);
     const px=clamp(x+s*offset-(s<0?w:0),border,W-w-border-side);
     const lift=cabinet?(mobile?48:H*.084):mobile?50:Math.min(H*.093,71);
-    let py=clamp(y+dir*lift-h/2,head+(!mobile&&px<243?104:mobile?66:20),H-h-(mobile?110:82));
+    let py=clamp(y+dir*lift-h/2,head+(!mobile&&px<340?100:mobile?66:20),H-h-(mobile?110:82));
     if(!mobile&&px>W-side-w-86&&py+h>H-197)py=H-199-h;
     if(!mobile&&px>W-side-w-240&&py<head+85)py=head+85;
     if(used.some(([a,b])=>Math.abs(px-a)<w+9&&Math.abs(py-b)<h+8)){
@@ -183,17 +183,17 @@ const blend=T.MathUtils.lerp;
 function focus(instant=false){
   if(flight?.opening&&!instant)first=false;
   endScan();hovered=null;labelsDirty=true;
-  const gpu=view.startsWith('gpu'),top=tab==='topology',packed=inRack();
+  const gpu=view.startsWith('gpu'),packed=inRack();
   const w=packed?(mobile?12.62:14):xray?(view==='router'?6.4:8.1):mobile?23.5:24.5;
-  const h=packed?12.92:xray?(view==='router'?4.97:10.65):mobile?19.4:top?20.8:18.42;
-  const roomY=H-head-(mobile?(xray?$('#inspector').offsetHeight:top?$('#connections').offsetHeight:0):0);
+  const h=packed?12.92:xray?(view==='router'?4.97:10.65):mobile?19.4:20.4;
+  const roomY=H-head-(mobile?(xray?$('#inspector').offsetHeight:0):0);
   const distance=Math.max(w/(W-side),h/Math.max(160,roomY))*H/(2*Math.tan(T.MathUtils.degToRad(camera.fov*.5)));
   controls.maxDistance=Math.max(62,distance*1.5);
-  const yaw=packed?-.37:xray?angleOf(view)-.174:top?-.39:angleOf(lead)-.39;
-  const pitch=packed?12:xray?(gpu?64:55):top?47:mobile?43:32;
-  arrange(+packed,+top);
-  const target=packed?V(0,2.45,.91):xray?at(view,0,gpu?1.04:.33,0):V(0,top?-.08:mobile?.27:-.89,0);
-  arrange(fold,inward);
+  const yaw=packed?-.37:xray?outletYaw(view)-.174:-.39;
+  const pitch=packed?12:xray?(gpu?64:55):mobile?43:45;
+  arrange(+packed);
+  const target=packed?V(0,2.45,.91):xray?at(view,0,gpu?1.04:.33,0):V(0,mobile?.27:-.74,0);
+  arrange(fold);
   const opening=first&&animate()&&!document.hidden;
   if(first){
     controls.target.copy(target);
@@ -205,7 +205,7 @@ function focus(instant=false){
   if(view!=='all'&&view!==opened){opened=view;cut=0}
   flight={startX:offsetX,startY:offsetY,start:performance.now(),duration:!animate()||instant&&!opening?0:duration,
     orbit,distance,rotation,polar:Math.PI/2-T.MathUtils.degToRad(pitch),aim:controls.target.clone(),target,
-    startCut:cut,startFold:fold,endFold:+packed,startTurn:inward,endTurn:+top,opening};
+    startCut:cut,startFold:fold,endFold:+packed,opening};
   dirty=true;$('#tip').hidden=true;hover=null;
 }
 let offsetX=0,offsetY=0,desiredX=0,desiredY=0,labelsDirty=true;
@@ -215,26 +215,52 @@ function updateOffset(f=1){
   offsetY=flight?T.MathUtils.lerp(flight.startY,desiredY,f):desiredY;
   frameStage();
 }
-// Animate the visible frustum instead of reallocating the WebGL canvas each frame.
-let drawer=0,drawerFrom=0,drawerTime=0;
+// Position the original models in a single camera-relative row while the
+// monitor is open. OrbitControls keeps its exact target, roll and distance.
+let drawer=0,drawerFrom=0,drawerTime=0,rowWidth=0,band=0;
 function frameStage(){
-  const visible=Math.max(.15,($('main').clientHeight-$('#stats').offsetHeight)/(H-head));
-  camera.zoom=blend(1,Math.min(1,visible*1.05),drawer);
-  camera.setViewOffset(W,H,offsetX*(1-drawer),blend(offsetY,(H-head)*(1-visible)*.5,drawer)-head*.5,W,H);
+  camera.setViewOffset(W,H,offsetX*(1-drawer),offsetY*(1-drawer)-head*.5,W,H);
+}
+function measureRow(){
+  rowWidth=$('#rowLabels').offsetWidth;
+  band=$('main').clientHeight-$('#stats').offsetHeight;
 }
 function resizeStage(){
   drawerFrom=drawer;drawerTime=performance.now();
+  if(statsOpen){measureRow();setSpin(false)}
+  controls.enabled=!statsOpen;
+  hover=null;hovered=null;$('#tip').hidden=true;
   endScan();dirty=true;labelsDirty=true;
+}
+function lineUp(){
+  const distance=camera.position.distanceTo(controls.target);
+  const unit=2*distance*Math.tan(T.MathUtils.degToRad(camera.fov*.5))/H;
+  const spacing=rowWidth/4;
+  const availableH=Math.max(24,band-(mobile?42:53));
+  const scale=unit*Math.min(spacing/8.9,availableH/6.7);
+  const y=(H-head-availableH)*.5*unit;
+  for(const [i,id] of circleOrder.entries()){
+    const obj=machines[id],x=(i-1.5)*spacing*unit;
+    const size=scale*(id==='router'?1.12:1);
+    const angle=new T.Euler(.41+Math.atan2(y,distance),.35-Math.atan2(x,distance),0,'YXZ');
+    const orientation=camera.quaternion.clone().multiply(new T.Quaternion().setFromEuler(angle));
+    const [,,,height,z]=bounds[id];
+    const origin=camera.localToWorld(V(x,y,-distance)).sub(V(0,height,z).multiplyScalar(size).applyQuaternion(orientation));
+    obj.position.lerp(origin,drawer);
+    obj.quaternion.slerp(orientation,drawer);
+    obj.scale.setScalar(blend(1,size,drawer));
+  }
 }
 function measure(instant=true){
   const nextHead=$('header').offsetHeight;
   if(instant&&W===canvas.clientWidth&&H===canvas.clientHeight&&head===nextHead)return;
   head=nextHead;
+  if(statsOpen)measureRow();
   W=canvas.clientWidth;H=canvas.clientHeight;if(!W||!H)return;
   mobile=matchMedia('(max-width:760px)').matches;
   side=parseFloat(getComputedStyle($('#viewport')).getPropertyValue('--side'))||0;
-  if(!mobile&&(tab==='topology'||view!=='all'))side=(tab==='topology'?$('#connections'):$('#inspector')).offsetWidth+20;
-  const lower=mobile?(view!=='all'?$('#inspector').offsetHeight:tab==='topology'?$('#connections').offsetHeight:0):0;
+  if(!mobile&&xray)side=$('#inspector').offsetWidth+20;
+  const lower=mobile?(view!=='all'?$('#inspector').offsetHeight:0):0;
   ratio=Math.min(window.devicePixelRatio,1.75,Math.sqrt(3200000/W/H));
   if(renderer.getPixelRatio()!==ratio*quality)renderer.setPixelRatio(ratio*quality);
   if(canvas.width!==Math.floor(W*ratio*quality)||canvas.height!==Math.floor(H*ratio*quality))renderer.setSize(W,H,false);
@@ -282,7 +308,7 @@ function syncModel(){
 function hit(e){
   const rect=canvas.getBoundingClientRect();pointer.set(2*(e.clientX-rect.left)/W-1,1-2*(e.clientY-rect.top)/H);
   ray.setFromCamera(pointer,camera);
-  const targets=scanning?[...cards.map(c=>c.card),...Object.values(boards)]:[...Object.values(machines),...(tab==='topology'?wires.map(w=>w.c).filter(m=>m.visible):[])];
+  const targets=scanning?[...cards.map(c=>c.card),...Object.values(boards)]:[...Object.values(machines),...(!statsOpen&&!rack&&!xray?wires.map(w=>w.c).filter(m=>m.visible):[])];
   for(const h of ray.intersectObjects(targets,true)){
     if(scanning&&skins.has(h.object))continue;
     let selected=null,shown=true;
@@ -296,7 +322,7 @@ function hit(e){
 controls.addEventListener('change',()=>{dirty=true;labelsDirty=true});
 function interrupt(){
   if(flight){
-    labelsDirty=true;fold=flight.endFold;inward=flight.endTurn;arrange(fold,inward);first=false;flight=null;updateOffset();
+    labelsDirty=true;fold=flight.endFold;arrange(fold);first=false;flight=null;updateOffset();
   }
 }
 controls.addEventListener('start',()=>{setSpin(false);dirty=true});
@@ -306,8 +332,12 @@ canvas.addEventListener('pointercancel',()=>{down=null});
 canvas.addEventListener('pointerup',e=>{
   const start=down;down=null;
   if(e.button||!start||Math.hypot(e.clientX-start[0],e.clientY-start[1])>5)return;
-  if(statsOpen){setStats(false);return}
   const found=hit(e);
+  if(statsOpen){
+    if(found?.id)chooseDevice(found.id);
+    else setStats(false);
+    return;
+  }
   if(found?.link)selectCable(found.link);
   else if(found?.id)selectView(found.id,found.slot??null,found.part??null);
   else back();
@@ -324,7 +354,7 @@ canvas.addEventListener('pointermove',e=>{
   const {id,link,slot,part}=hover,g=readGpu(id,slot);
   const n=readNode(id),l=link&&linkData().find(item=>item.key===link);
   const info=!stale&&n?.online?(id==='router'?' · CPU '+n.cpu_load:n.has_gpu?' · '+n.gpus.length+' GPU · '+n.gpus.reduce((p,k)=>p+k.power,0).toFixed(1)+' W':' · CPU '+n.cpu_pct+'% · '+n.mem_used_gib+' GiB'):'';
-  tip.textContent=statsOpen?'点击收起性能监控':part?partText(id,part):link?l?.title+(l?.on?' · '+l.rate.toFixed(2)+' Mbps':''):names[id]+(slot==null?' · '+statusText(n)+info:' / GPU '+slot+' · '+(g?g.temp+'°C · '+g.util+'% · '+g.power+' W':'无遥测'));
+  tip.textContent=statsOpen?names[id]+' · 查看性能曲线':part?partText(id,part):link?l?.title+(l?.on?' · '+l.rate.toFixed(2)+' Mbps':''):names[id]+(slot==null?' · '+statusText(n)+info:' / GPU '+slot+' · '+(g?g.temp+'°C · '+g.util+'% · '+g.power+' W':'无遥测'));
   tip.style.left=clamp(e.offsetX+14,8,W-tip.offsetWidth-8)+'px';tip.style.top=Math.max(4,e.offsetY-44-head)+'px';
 });
 canvas.addEventListener('pointerleave',()=>{$('#tip').hidden=true;down=null;hover=null;dirty=true;endScan()});
@@ -341,6 +371,7 @@ function zoom(factor){
 let pendingFrame=null,pressure=0,hadToWait=false;
 let door=0,overSince=0,releaseAt=0;
 function animateDoor(now,moving,dt){
+  if(drawer>0){if(door)swing(0,Math.max(1-fold,drawer));door=overSince=releaseAt=0;return}
   if(fold<.65){
     if(door)swing(0,1-fold);
     door=overSince=releaseAt=0;
@@ -383,7 +414,7 @@ function draw(now){
   if(!flight&&now-last<30&&!dirty)return;
   if(!readyToPaint())return;
   const dt=Math.min(.06,(now-last)*.001);last=now;dirty=false;
-  reveal.value=10;
+  reveal.value=1e4;
   if(drawer!==+statsOpen){
     const progress=moving?clamp((now-drawerTime)/380,0,1):1;
     drawer=blend(drawerFrom,+statsOpen,1-(1-progress)**3);
@@ -394,24 +425,27 @@ function draw(now){
     const t=flight.duration?clamp((now-flight.start)/flight.duration,0,1):1;
     const f=flight.opening?1-(1-t)**4:t*t*(3-2*t);
     updateOffset(f);labelsDirty=true;
-    if(flight.opening)reveal.value=-.5+(inRack()?7:4.3)*t;
+    if(flight.opening&&!statsOpen)reveal.value=-.5+(inRack()?7:4.3)*t;
     controls.target.lerpVectors(flight.aim,flight.target,f);
     const o=flight.orbit;
     camera.position.setFromSphericalCoords(blend(o.radius,flight.distance,f),
       blend(o.phi,flight.polar,f),o.theta+flight.rotation*f).add(controls.target);
     cut=T.MathUtils.lerp(flight.startCut,+xray,f);
     fold=T.MathUtils.lerp(flight.startFold,flight.endFold,f);
-    inward=blend(flight.startTurn,flight.endTurn,f);
-    arrange(fold,inward);
+
     if(t===1){flight=null;first=false}
   }else cut=+xray;
   animateDoor(now,moving,dt);
   controls.update(dt);camera.updateMatrixWorld();
-  const open=(1-fold)*(1-inward)*(1-cut);
+  arrange(fold,drawer);
+  if(drawer>0)lineUp();
+  const open=(1-fold)*(1-cut)*(1-drawer);
+  floor.visible=drawer<.99;floor.material.uniforms.row.value=drawer;
+  accents.visible=drawer<.15;
   floor.material.uniforms.expanded.value=open;
   hub.visible=open>.01;hub.material.opacity=open;hub.rotation.y=controls.getAzimuthalAngle();
   for(const [id,lid] of Object.entries(lids)){
-    const lift=id===opened?cut:0;
+    const lift=id===opened?cut*(1-drawer):0;
     lid.position.y=lift*3.7;lid.visible=lift<.46;
     boards[id].visible=lift>.01||scanning;
     if(id!=='router'){
@@ -420,7 +454,7 @@ function draw(now){
     }
   }
   for(const w of wires){
-    w.c.visible=$('#wires').checked&&cut<.07&&(w.packed?fold>.81:inward>.98);
+    w.c.visible=$('#wires').checked&&drawer<.025&&cut<.07&&(w.packed?fold>.81:fold<.012);
     w.photon.visible=w.c.visible&&w.rate>0&&moving;
     if(w.photon.visible){
       w.t=(w.t+dt*(.17+.109*Math.log10(1+w.rate)))%1;
@@ -428,7 +462,7 @@ function draw(now){
     }
   }
   for(const {card,id,slot} of cards){
-    card.visible=(id===opened&&cut>.005)||scanning;
+    card.visible=(id===opened&&cut>.005&&drawer<.94)||scanning;
     if(!card.visible)continue;
     const y=.33+(xray&&view===id&&slot===selectedSlot?.69:xray&&hover?.id===id&&hover.slot===slot?.18:0);
     card.position.y+=moving?(y-card.position.y)*(1-Math.exp(-17*dt)):y-card.position.y;
@@ -451,5 +485,5 @@ if(gl.getExtension('KHR_parallel_shader_compile'))await renderer.compileAsync(sc
 else renderer.compile(scene,camera);
 const observer=new ResizeObserver(()=>measure());
 observer.observe(canvas);observer.observe($('header'));
-syncModel();measure();draw(performance.now());renderer.setAnimationLoop(draw);
+syncModel();measure();if(statsOpen)resizeStage();draw(performance.now());renderer.setAnimationLoop(draw);
 return {syncModel,resizeStage,focus:()=>{setSpin(false);measure(false)},zoom,spin:()=>setSpin(!controls.autoRotate),stop:()=>setSpin(false)};

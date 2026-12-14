@@ -52,7 +52,7 @@ function createSoundscape(){
       ramp(v.src.playbackRate,.75+speed*.57,.83);
       ramp(v.motor.frequency,92+7*v.i+speed*138,1.1);
     }
-    enclosure(inRack());
+    enclosure(inRack()&&!statsOpen);
   }
   function enclosure(isClosed){
     if(!ctx||closed===isClosed)return;

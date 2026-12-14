@@ -354,20 +354,20 @@ function buildHardware() {
   }
   // Four independent trays. They clear the rails vertically, corkscrew out
   // around the hub and settle at exact quarter turns. Reverse on return.
-  function arrange(t,inward=0){
-    separate(1-t);
+  function arrange(t,row=0){
+    separate(Math.max(1-t,row));
     // Let the door swing away before the servers start their spiral.
     t=Math.min(t/.81,1);
     const u=1-t;
     for(const [i,id] of circleOrder.entries()){
       const g=machines[id],p=platforms[i],[y,z]=rackPose[id];
-      const a=angleOf(id),phase=a-2.44*t;
-      const travel=u*u*(3-2*u),r=6.93*travel;
+      const a=outletYaw(id),phase=a-2.44*t;
+      const travel=u*u*(3-2*u),r=-6.93*travel;
       const lift=Math.sin(Math.PI*u)**2*(i+1)*1.03;
       g.position.set(r*Math.sin(phase),y*t+lift+i*.21*u,z*t+r*Math.cos(phase));
-      g.rotation.y=travel*a+Math.PI*inward-1.32*Math.sin(Math.PI*u);
+      g.rotation.set(0,travel*a-1.32*Math.sin(Math.PI*u),0);g.scale.setScalar(1);
       p.position.copy(g.position);p.rotation.y=g.rotation.y;
-      p.visible=u>.77;p.scale.y=Math.max(.001,(u-.77)/.23);
+      p.visible=u>.77&&row<.03;p.scale.y=Math.max(.001,(u-.77)/.23);
     }
   }
   arrange(1);scene.updateMatrixWorld();

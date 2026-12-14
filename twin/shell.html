@@ -24,7 +24,6 @@
   <h1><img class="brand" alt="" src="{{logo-url}}">EdgePod</h1>
   <nav aria-label="工作区">
     <button data-tab="scene" aria-pressed="true"><i data-icon="cube"></i>数字孪生</button>
-    <button data-tab="topology" aria-pressed="false"><i data-icon="network"></i>网络拓扑</button>
     <button data-tab="stats" aria-pressed="false" aria-expanded="false" aria-controls="stats"><i data-icon="activity"></i>性能监控</button>
   </nav>
   <div class="tools">
@@ -47,6 +46,7 @@
       <p id="subtitle">16 × RTX PRO 6000 <span></span> 800G NDR</p>
     </div>
     <div id="options">
+      <button class="glass" id="linkPanel" aria-expanded="false" aria-controls="connections" hidden><i data-icon="network"></i>链路</button>
       <button id="rack" class="glass" aria-pressed="false"><i data-icon="server"></i><span>机柜</span></button>
       <button id="layers" class="glass square" popovertarget="settings" aria-label="显示设置"><i data-icon="layers"></i></button>
       <div id="settings" class="glass" popover>
@@ -86,9 +86,10 @@
       <div class="sidehead"><h2 id="device"></h2><button id="close" class="square" aria-label="关闭检视"><i data-icon="close"></i></button></div>
       <div id="detail" tabindex="0" role="region" aria-label="当前设备详情"></div>
     </aside>
-    <aside id="connections" hidden class="glass" aria-label="链路状态"></aside>
+    <section id="connections" hidden class="glass" aria-label="链路状态"></section>
   </section>
   <section id="metrics" aria-label="实时遥测"></section>
+  <div id="rowLabels" role="group" aria-label="监控设备" hidden></div>
   <section id="stats" inert aria-label="性能监控">
     <button id="grab" aria-label="向下收起性能监控"><b></b></button>
     <div id="statContent"></div>
@@ -99,7 +100,7 @@
   <dl>
     <dt>机柜与展开</dt><dd>点击机柜中的设备，四台设备会旋转展开。再点一台查看内部，点击空白或按 Esc 逐级返回。按 R 收展机柜，0 返回机柜，1–4 选择设备。</dd>
     <dt>旋转与透视</dt><dd>单指或左键拖动旋转，双指或滚轮缩放，右键平移。展开后按住空格可局部扫描。透视时点选 CPU、内存或 GPU 查看数据。内存条与卡位为示意，CPU 和内存显示整机读数。</dd>
-    <dt>性能与链路</dt><dd>点底部读数或向上拉起性能面板，点上方的设备或下拉收起。网络拓扑显示线缆路径，光点表示活动链路上有采样流量。</dd>
+    <dt>性能与链路</dt><dd>点底部读数或向上拉起性能面板，点上方横排设备切换曲线，点空白或下拉收起。机柜展开后可直接点选线缆或查看链路，光点表示活动链路上有采样流量。</dd>
     <dt>风扇声</dt><dd>点扬声器开启合成立体声，声像随设备位置变化。优先使用整机功率，缺少传感器时用 GPU 功耗或 CPU 负载估算。机柜视角会衰减高频。</dd>
     <dt>只读采集</dt><dd>服务器约每 5 秒采样，路由器约每 10 秒。短时失败显示重试及上次读数，连续三次失败或上次采样超过 45 秒显示采集不可达。机箱供电以 BMC 为准。</dd>
   </dl>

@@ -6,7 +6,8 @@
 | --- | --- |
 | `shell.html` 和 `style.css` | 悬浮导航、检视面板、响应式布局和过渡 |
 | `app.js` | 同源遥测、历史曲线、链路采样、超时重试 |
-| `navigation.js` | 机柜、展开、透视三级交互，性能抽屉和拓扑切换 |
+| `navigation.js` | 机柜、展开、透视三级交互，互联线缆与性能抽屉 |
+| `monitor.js` | 设备横排选择、集群与设备指标、历史曲线和时间游标 |
 | `scene.js` 和 `scanner.js` | Three.js 镜头、拾取、扫描透镜、布线和渲染调度 |
 | `hardware.js` 和 `rack.js` | 主机、组件、内层机架和外壳。长度单位为分米，+Z 朝向线缆侧 |
 | `audio.js` | Web Audio 合成立体声、空间声像和负载响应 |
@@ -15,7 +16,7 @@
 
 ## 验证和部署
 
-构建需要 Python 3。浏览器测试使用 Playwright 和 Chromium，需先在仓库根目录按说明安装 vendor 依赖。测试假设服务位于本机 5106 端口。可用环境变量 `PANEL_URL` 指定其他地址。可在另一个终端运行 `PORT=5106 python3 panel.py --demo`。
+构建需要 Python 3。浏览器测试使用 Playwright 和 Chromium，需先在仓库根目录按说明安装 vendor 依赖。测试假设服务位于本机 5106 端口。可在另一个终端运行 `PORT=5106 python3 panel.py --demo`。
 
 ```sh
 cd twin

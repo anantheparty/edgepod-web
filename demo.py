@@ -1,5 +1,6 @@
 """Synthetic data for the standalone Three.js demo. No host access."""
 from math import sin, cos
+from panel import history_point
 
 
 def snapshot(nodes, now=None):
@@ -12,14 +13,20 @@ def snapshot(nodes, now=None):
     for stamp in range(end - 595, end + 1, 5):
         t = stamp / 60
         cards = [_gpu(t, i) for i in range(16)]
-        history.append({
-            "ts": stamp, "gpu_count": len(cards),
-            "power_w": round(sum(g["power"] for g in cards), 1),
-            "gpu_util": round(sum(g["util"] for g in cards) / 16, 1),
-            "vram_gib": round(sum(g["mem_used"] for g in cards) / 1024, 1),
-            "max_temp": max(g["temp"] for g in cards)
-        })
+        servers, router = _devices(nodes, stamp, t, cards)
+        history.append(history_point(stamp, servers, router))
     last = history[-1]
+    return {
+        "demo": True, "ts": now, "nodes": servers, "history": history,
+        "router": router,
+        "summary": dict(online_nodes=3, total_nodes=3, online_gpus=16, total_gpus=16,
+                        vram_used_gib=last["vram_gib"], vram_total_gib=1536,
+                        gpu_power_w=last["power_w"], max_temp_c=last["max_temp"],
+                        avg_gpu_util=last["gpu_util"], ib_active=4, ib_total=4)
+    }
+
+
+def _devices(nodes, end, t, cards):
     status = dict(online=True, updated_at=end, last_attempt=end, misses=0, rtt_ms=4)
     servers = []
     for i, n in enumerate(nodes):
@@ -40,15 +47,10 @@ def snapshot(nodes, now=None):
             "ib": [dict(ca=f"IB {j}", state="4: ACTIVE", phys="LinkUp", rate="400 Gb/s")
                    for j in range(2 if gpus else 0)]
         })
-    return {
-        "demo": True, "ts": now, "nodes": servers, "history": history,
-        "router": dict(**status, cpu_load="8%", uptime="2d", version="Demo",
-                       free_mem="3150MiB", total_mem="4096MiB"),
-        "summary": dict(online_nodes=3, total_nodes=3, online_gpus=16, total_gpus=16,
-                        vram_used_gib=last["vram_gib"], vram_total_gib=1536,
-                        gpu_power_w=last["power_w"], max_temp_c=last["max_temp"],
-                        avg_gpu_util=last["gpu_util"], ib_active=4, ib_total=4)
-    }
+    router = dict(**status, cpu_load=f"{round(13+8*sin(t))}%", uptime="2d", version="Demo",
+                  free_mem=f"{round(3150+236*cos(t))}MiB", total_mem="4096MiB")
+    router["rtt_ms"] = round(6+1.7*sin(2*t), 1)
+    return servers, router
 
 
 def _gpu(t, i):

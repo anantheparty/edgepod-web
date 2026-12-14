@@ -57,7 +57,7 @@ function endScan(){
 }
 document.addEventListener('keydown',e=>{
   if(e.code!=='Space'||e.repeat||e.altKey||e.metaKey||e.ctrlKey||e.target.matches?.('input,button:focus-visible')||$('#manual').open||suspended)return;
-  if(tab!=='scene'||xray||inRack()||statsOpen)return;
+  if(xray||inRack()||statsOpen)return;
   e.preventDefault();scanning=true;hover=null;$('#tip').hidden=true;lensUI.hidden=false;trackLens();
 });
 document.addEventListener('keyup',e=>{if(e.code==='Space')endScan()});
@@ -101,9 +101,9 @@ for(let j=0;j<5;j++){
   orb.position.set(8.745*Math.sin(a),-.54,8.745*Math.cos(a));orb.scale.set(.91,.41,1);accents.add(orb);
 }
 function drawEffects(dt,now,moving){
-  const active=hovered||hover?.id||(xray?null:inRack()||tab==='topology'?null:lead);
+  const active=statsOpen?(hover?.id||statDevice):hovered||hover?.id||(!xray&&!rack?lead:null);
   for(const [id,{outline,skin}] of Object.entries(borders)){
-    outline.visible=!scanning&&active===id&&hover?.slot==null&&!hover?.part&&!xray;
+    outline.visible=!scanning&&active===id&&hover?.slot==null&&!hover?.part&&(!xray||statsOpen);
     if(outline.visible){
       const strength=hovered||hover?.id?1:.64;
       outline.material.opacity=strength;

@@ -14,6 +14,8 @@ import threading
 import time
 from urllib.parse import urlsplit
 
+import re
+
 HOST = os.environ.get("BIND_HOST", "127.0.0.1")
 PORT = int(os.environ.get("PORT", "5098"))
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -516,26 +518,68 @@ def _fresh(st: dict, now: float) -> bool:
     return st["online"] and now - st["updated_at"] < 45
 
 
+def gpu_sample(gpus):
+    if not gpus:
+        return {"gpu_count": 0}
+    return {
+        "gpu_count": len(gpus),
+        "gpu_util": round(sum(g["util"] for g in gpus) / len(gpus), 1),
+        "power_w": round(sum(g["power"] for g in gpus), 1),
+        "vram_gib": round(sum(g["mem_used"] for g in gpus) / 1024, 1),
+        "max_temp": max(g["temp"] for g in gpus),
+    }
+
+
+def _mib(value):
+    match = re.fullmatch(r"([0-9.]+)\s*(KiB|MiB|GiB|B)", str(value).strip())
+    if match:
+        return float(match[1]) * {"B": 1/1048576, "KiB": 1/1024, "MiB": 1, "GiB": 1024}[match[2]]
+
+
+def device_sample(node):
+    result = {"rtt_ms": node.get("rtt_ms")}
+    if node.get("misses"):
+        result["delayed"] = True
+    if "cpu_load" in node:
+        cpu = str(node.get("cpu_load")).strip().rstrip("%")
+        if re.fullmatch(r"\d+(?:\.\d+)?", cpu):
+            result["cpu"] = float(cpu)
+        free, total = _mib(node.get("free_mem")), _mib(node.get("total_mem"))
+        if total and free is not None:
+            result.update(ram=round(100*(1-free/total), 1), free_mib=round(free, 1))
+        return result
+    result.update(cpu=node["cpu_pct"], ram=node["mem_pct"])
+    nics = [n for n in node.get("nics", []) if n.get("state") == "up"]
+    if nics:
+        for metric in ("rx_mbps", "tx_mbps"):
+            result[metric] = round(sum(n[metric] for n in nics), 2)
+    if node.get("has_gpu"):
+        result.update(gpu_sample(node["gpus"]))
+    return result
+
+
+def history_point(ts, servers, router):
+    devices = {n["id"]: device_sample(n) for n in servers}
+    if router:
+        devices["router"] = device_sample(router)
+    gpu_nodes = [n for n in servers if n.get("has_gpu")]
+    cards = [card for n in gpu_nodes for card in n["gpus"]]
+    return {
+        "ts": int(ts), "devices": devices,
+        "delayed": any(n.get("misses") for n in gpu_nodes),
+        "power_w": 0, "gpu_util": 0, "vram_gib": 0, "max_temp": 0,
+        **gpu_sample(cards),
+    }
+
+
 def history_loop() -> None:
     while True:
         time.sleep(POLL_INTERVAL_S)
         with state_lock:
             now = time.time()
-            live = [st for st in node_states.values() if st["has_gpu"] and _fresh(st, now)]
-            gpus = [gpu for st in live for gpu in st["gpus"]]
-            tot_pwr = round(sum(g["power"] for g in gpus), 1)
-            avg_util = round(sum(g["util"] for g in gpus) / len(gpus), 1) if gpus else 0.0
-            vram_used_gib = round(sum(g["mem_used"] for g in gpus) / 1024.0, 1)
-            max_temp = max((g["temp"] for g in gpus), default=0)
-            history.append({
-                "ts": int(time.time()),
-                "power_w": tot_pwr,
-                "gpu_util": avg_util,
-                "vram_gib": vram_used_gib,
-                "max_temp": max_temp,
-                "gpu_count": len(gpus),
-                "delayed": any(st.get("misses") for st in live),
-            })
+            live = [st for st in node_states.values() if _fresh(st, now)]
+            router = router_state if _fresh(router_state, now) else None
+            history.append(history_point(now, live, router))
 
 
 def build_snapshot() -> dict:
