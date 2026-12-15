@@ -705,3 +705,84 @@ body[data-level=exploded] #world{mask-image:linear-gradient(#000 0% 93%,transpar
  #portPins small{display:none}
 }
 }
+@layer equipment{
+#room,#rear{padding:0 12px;font-size:13px}
+#room .icon,#rear .icon{color:#82e0f1}
+#rear[aria-pressed=true]{background:#274567a8;border-color:#6ce9f9}
+#roomBadge{position:absolute;left:50%;bottom:12%;translate:-50%;padding:12px 17px;gap:14px;font-size:13px}
+#roomBadge b{font-size:16px}
+#roomBadge .icon{color:#ab97ff}
+#roomBadge span{color:#ccd3ed}
+body[data-level=room] :is(#dock,#guide),.monitor #roomBadge,.flat :is(#rear,#room){display:none}
+#inspector{top:var(--panel-top,21px);bottom:18px;height:auto}
+#inspector .sidehead{position:relative;flex:none;padding-top:17px}
+.grip{touch-action:none;-webkit-user-select:none;user-select:none;cursor:grab;z-index:2}
+.grip::before{content:"";background:#a2abd484;width:43px;height:4px;border-radius:5px;display:block}
+.grip:hover::before,.grip:focus-visible::before,.dragging .grip::before{background:#c7b8ff;box-shadow:0 0 10px #9969ff88}
+.dragging .grip{cursor:grabbing}
+#moveInfo{position:absolute;inset:0 54px 0 0;align-items:flex-start;padding:9px 0 0 54px}
+#moveInfo:hover,#moveLinks:hover,#moveInfo:active,#moveLinks:active{background:none}
+#moveInfo:focus-visible,#moveLinks:focus-visible{outline-offset:-4px}
+#connections{top:var(--panel-top,80px);display:flex;flex-direction:column;max-height:calc(100% - var(--panel-top,80px) - 12px);padding:0;overflow:hidden}
+#connections #moveLinks{height:28px;flex:none;display:flex;justify-content:center;padding:0;border:0}
+#linkContent{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:0 18px 16px}
+#panelNotice{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+.unitGrid+.unitGrid{margin-top:5px}
+.unitGrid button{font-size:11px}
+.jump{display:flex;flex-wrap:wrap;gap:5px;margin-top:10px}
+.jump:empty{display:none}
+.jump button{padding:6px 8px;border-radius:6px;background:#ffffff0b;color:var(--port);font-size:11px;gap:3px}
+.jump button:hover{background:#ffffff19}
+.jump .icon{height:14px;width:14px}
+.assetPath{overflow-wrap:anywhere;font-family:var(--mono)}
+.routerPorts button:nth-child(19){grid-column:1/-1;grid-row:4}
+@media(max-width:760px){
+  #room,#rear{padding:0 9px;font-size:12px}
+  #room .icon,#rear .icon{display:none}
+  #inspector{inset:var(--panel-top,auto) 10px max(10px,env(safe-area-inset-bottom));height:42%}
+  #inspector[style*="--panel-top"]{height:auto}
+  #inspector .sidehead{padding-block:10px 4px}
+  #moveInfo{padding-top:7px}
+  #parts{bottom:calc(100% - var(--panel-y,calc(58% - max(10px,env(safe-area-inset-bottom)))) + 6px)}
+  #roomBadge{white-space:nowrap;gap:10px;padding:9px 14px;bottom:14%}
+}
+@media(max-width:390px){
+  #options{gap:4px}
+  #options :is(#rack,#rear,#room){padding-inline:7px;font-size:11px}
+}
+}
+@layer equipment{
+.bankRow,.dimmGrid{display:grid;grid-template-columns:repeat(2,1fr);gap:4px;margin:8px 0}
+.dimmGrid{grid-template-columns:repeat(8,minmax(0,1fr))}
+:is(.bankRow,.dimmGrid) button{background:#aab8ff0b;border-radius:5px;border:1px solid var(--line);height:29px;font-size:11px}
+.dimmGrid [data-fill=true]{color:#89eefc;background:#21b6d323;box-shadow:inset 0 -2px #74d8ec}
+.dimmGrid [data-fill=unknown]{border-style:dashed;color:var(--muted)}
+:is(.bankRow,.dimmGrid) :is(button:hover,[aria-pressed=true]){border-color:#ffe89b;color:#ffe89b;background:#ffd36b1c}
+.assetPath{display:block;font-size:11px;color:#b4bedb;margin-block:7px}
+.partDetail p{color:#b4bedb;font-size:11px;margin:8px 0}
+}
+@layer equipment{
+{{rack-map.css}}
+#roomUnits{position:absolute;top:19%;left:var(--edge);width:231px;max-height:76%;overflow:auto;scrollbar-width:thin}
+.monitor #roomUnits{display:none}
+@media(max-width:1040px),(max-height:690px){
+  #roomUnits{top:auto;bottom:4%;left:50%;width:min(94%,550px);translate:-50%}
+  #roomUnits .rackMap{padding:5px}
+  #roomUnits :is(small,strong,div>span){display:none}
+  #roomUnits .rackMap>div{display:flex}
+  #roomUnits button{flex:1;flex-direction:column;justify-content:center;gap:3px;padding:5px 0}
+  #roomBadge{bottom:calc(5% + 64px)}
+}
+@media(max-height:500px){
+  #roomUnits{display:none}
+  #roomBadge{bottom:12%}
+}
+}
+@layer equipment{
+@media(max-width:760px) and (min-height:501px){
+  body[data-level=room] #orbit{top:66px;bottom:auto}
+}
+@media(min-width:761px) and (max-width:930px){
+  body[data-level=room] #orbit{bottom:auto;top:85px}
+}
+}

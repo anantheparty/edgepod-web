@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EdgePod · 机柜组件示例</title>
+<link rel="stylesheet" href="./rack-map.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100svh;display:grid;place-items:center;color:#ecedff;background:#0c0e1d;font:15px/1.6 system-ui,sans-serif}
+main{width:min(660px,94vw);margin:28px auto}
+h1{font-size:23px;margin:0}
+p{font-size:13px;color:#bcc1df;margin:5px 0 18px}
+#racks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:14px}
+.rackMap,output{border:1px solid #43486d;background:linear-gradient(127deg,#202441,#12152b);border-radius:15px}
+.rackMap button{font:inherit}
+output{display:block;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:16px;padding:18px;color:#a3effe;font:14px/1.8 monospace}
+</style>
+<main>
+  <h1>机柜组件示例</h1>
+  <p>独立示例使用本地清单，无实时采样。点击一台设备查看各个接口的资产路径。</p>
+  <div id="racks"></div>
+  <output id="detail" aria-live="polite"></output>
+</main>
+<script type="module">
+import {assembleRoom} from './inventory.mjs'
+import {mountRackMap} from './rack-map.mjs'
+
+const profiles={
+  storage:()=>({
+    height:1,
+    modules:[{key:'nic',type:'pcie'}],
+    ports:[{key:'port1',parent:'nic',dev:'en0'}]
+  }),
+  compute:()=>({
+    height:2,
+    ports:[{key:'lan1',dev:'en0'},{key:'lan2',dev:'en1'}]
+  })
+}
+const room=assembleRoom({id:'LAB',racks:[
+  {id:'A',capacity:6,devices:[
+    {id:'nas1',name:'Storage 1',profile:'storage',u:5},
+    {id:'node1',name:'Compute 1',profile:'compute',u:1}
+  ]},
+  {id:'B',capacity:6,devices:[
+    {id:'nas2',name:'Storage 2',profile:'storage',u:1}
+  ]}
+]},profiles)
+function inspect(device){
+  document.querySelector('output').value=[device.name+' · '+device.location,
+    ...device.ports.map(port=>port.dev+'   '+port.path)].join('\n')
+}
+for(const rack of room.racks){
+  const map=mountRackMap(document.querySelector('#racks'),rack,inspect)
+  for(const d of rack.contents)map.update(d.id,'仅清单','')
+}
+inspect(room.devices.nas1)
+</script>
+</html>

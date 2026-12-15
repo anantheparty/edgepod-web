@@ -47,6 +47,8 @@
       <p id="subtitle">16 × RTX PRO 6000 <span></span> 800G NDR</p>
     </div>
     <div id="options">
+      <button class="glass" id="room" hidden><i data-icon="cube"></i>机房</button>
+      <button class="glass" id="rear" hidden aria-pressed="false"><i data-icon="server"></i><span>背板</span></button>
       <button class="glass" id="linkPanel" aria-expanded="false" aria-controls="connections" hidden><i data-icon="network"></i>链路</button>
       <button id="rack" class="glass" aria-pressed="false"><i data-icon="server"></i><span>机柜</span></button>
       <button id="layers" class="glass square" popovertarget="settings" aria-label="显示设置"><i data-icon="layers"></i></button>
@@ -56,6 +58,7 @@
         <small id="audioInfo">点击顶部扬声器试听</small>
         <label>设备标签<input type="checkbox" id="labels" checked></label>
         <label>互联线缆<input type="checkbox" id="wires" checked></label>
+        <label>电源线<input type="checkbox" id="cords" checked></label>
         <label>场景动效<input type="checkbox" id="motion" checked></label>
       </div>
     </div>
@@ -84,10 +87,16 @@
       <button data-view="router"><i data-icon="router"></i>CCR2004</button>
     </div>
     <aside id="inspector" hidden class="glass" aria-label="设备检视">
-      <div class="sidehead"><h2 id="device"></h2><button id="close" class="square" aria-label="关闭检视"><i data-icon="close"></i></button></div>
+      <div class="sidehead"><h2 id="device"></h2><button type="button" id="moveInfo" class="grip" hidden aria-label="上下移动设备信息，支持方向键，点击切换位置"></button><button id="close" class="square" aria-label="关闭检视"><i data-icon="close"></i></button></div>
       <div id="detail" tabindex="0" role="region" aria-label="当前设备详情"></div>
     </aside>
-    <section id="connections" hidden class="glass" aria-label="链路状态"></section>
+    <section id="connections" hidden class="glass" aria-label="链路状态">
+      <button type="button" id="moveLinks" class="grip" hidden aria-label="上下移动链路信息，支持方向键，点击切换位置"></button>
+      <div id="linkContent"></div>
+    </section>
+    <div id="roomUnits" class="glass" hidden></div>
+    <button class="glass" id="roomBadge" hidden></button>
+    <span id="panelNotice" aria-live="polite"></span>
   </section>
   <section id="metrics" aria-label="实时遥测"></section>
   <div id="rowLabels" role="group" aria-label="监控设备" hidden></div>
@@ -101,6 +110,8 @@
   <dl>
     <dt>机柜与展开</dt><dd>点击机柜中的设备，四台设备会旋转展开。再点一台查看内部，点击空白或按 Esc 逐级返回。按 R 收展机柜，0 返回机柜，1–4 选择设备。</dd>
     <dt>旋转与透视</dt><dd>单指或左键拖动旋转，双指或滚轮缩放，右键平移。展开后按住空格可局部扫描。透视时点选 CPU、内存或 GPU 查看数据。点网口、插头或线缆查看对端和收发速率。系统识别的内存条按逻辑通道排列，物理槽序和显卡位置为示意。CPU 和内存负载显示整机读数。</dd>
+    <dt>机房与背板</dt><dd>机房展示示意布局，点击机柜进入，点占用表上的设备可直接透视。透视中切换背板，点选 PCIe 卡、网口、风扇、电源或电源线。端口与供电编号按模型位置编排。机箱内的 CPU 和显卡可在俯视中查看。</dd>
+    <dt>移动信息窗口</dt><dd>上下拖动标题旁的把手，点击可切换高度。聚焦把手后用上下键微调，Home、End 到达两端，Page Up 恢复默认高度。</dd>
     <dt>性能与链路</dt><dd>点底部读数或向上拉起性能面板，点上方横排设备切换曲线，点空白或下拉收起。机柜展开后可直接点选线缆或查看链路，光点表示活动链路上有采样流量。25G 线优先采用两端缓存匹配结果，其他配对为示意。</dd>
     <dt>风扇声</dt><dd>点扬声器开启合成立体声，声像随设备位置变化。优先使用整机功率，缺少传感器时用 GPU 功耗或 CPU 负载估算。机柜视角会衰减高频。</dd>
     <dt>只读采集</dt><dd>服务器约每 5 秒采样，路由器约每 10 秒。短时失败显示重试及上次读数，连续三次失败或上次采样超过 45 秒显示采集不可达。机箱供电以 BMC 为准。</dd>

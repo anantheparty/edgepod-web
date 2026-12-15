@@ -27,12 +27,17 @@ const icon=name=>'<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path
 $$('[data-icon]').forEach(e=>e.outerHTML=icon(e.dataset.icon));
 const clamp=(n,lo,hi)=>Math.max(lo,Math.min(n,hi));
 const esc=s=>String(s??'—').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
-const names={gpu1:'GPU-1',gpu2:'GPU-2',agent:'Agent',router:'CCR2004'};
+{{inventory.mjs}}
+{{profiles.mjs}}
+{{rack-map.mjs}}
+const facility=assembleRoom(edgePlan,edgeProfiles),cabinet=facility.racks[0],devices=facility.devices;
+const names=Object.fromEntries(cabinet.contents.map(d=>[d.id,d.name]));
 const time=t=>new Date(t).toLocaleTimeString('zh-CN',{hour12:false});
 const clock=()=>$('#clock').textContent=time(Date.now());clock();setInterval(clock,1000);
-const circleOrder=['gpu1','gpu2','agent','router'];
+const circleOrder=cabinet.contents.map(d=>d.id);
 // Each port faces the centre from the moment its tray is deployed.
 const outletYaw=id=>[Math.PI/2,0,-Math.PI/2,Math.PI][circleOrder.indexOf(id)];
+let activeSocket=null,activeDimm=null;
 let rack=true,lead='gpu2',statsOpen=false,activePart=null;
 const inRack=()=>rack;
 let snapshot=null,stale=true,twin=null,statDevice='all',view='all',xray=false,metric='temp',selectedSlot=null,selectedLink=null,chartIndex=2;
@@ -41,7 +46,7 @@ const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 $('#motion').checked=!reduced.matches;
 const animate=()=>$('#motion').checked;
 const readNode=id=>id==='router'?snapshot?.router:snapshot?.nodes.find(n=>n.id===id);
-const readGpu=(id,idx)=>!stale&&readNode(id)?.online?readNode(id).gpus?.find(g=>g.idx===idx):null;
+const readGpu=(id,idx)=>stale?null:assetReading(devices[id]?.byKey['gpu'+idx],readNode(id));
 const waiting=node=>node?.misses>0&&node.misses<3&&(node.online||!node.updated_at);
 function statusText(node){
   if(stale||!node)return '待更新';
@@ -67,28 +72,18 @@ function partText(id,part){
 function linkData(){
   const nic=(id,dev)=>readNode(id)?.nics?.find(n=>n.dev===dev);
   const active=id=>!stale&&readNode(id)?.online&&!waiting(readNode(id));
-  const link=(key,from,to,title,dev,nic2,check=true)=>{
+  return edgeLinks.map(({key,from,to,title,fabric,dynamic})=>{
+    const dev=mappedPort(from,key)?.dev,nic2=mappedPort(to,key)?.dev;
+    const check=fabric==null||[from,to].every(id=>/\bACTIVE\b/.test(readNode(id)?.ib?.[fabric]?.state));
     const n=nic(from,dev),on=!!(active(from)&&active(to)&&n?.state==='up'&&check&&(!nic2||nic(to,nic2)?.state==='up'));
-    const verified=key.startsWith('dac')&&snapshot?.dac_peers?.[from]?.agent===nic2&&snapshot.dac_peers[from].dev===dev;
+    const pair=dynamic&&snapshot?.dac_peers?.[from];
+    const verified=pair&&pair.agent===nic2&&pair.dev===dev;
     const evidence=verified&&!stale?(snapshot.demo?'演示配对':'两端缓存匹配'):'接线示意';
     return {key,title,from,to,on,dev,nic2,evidence,rate:on?n.rx_mbps+n.tx_mbps:0,n};
-  };
-  const ib=i=>['gpu1','gpu2'].every(id=>/\bACTIVE\b/.test(readNode(id)?.ib?.[i]?.state));
-  const dac=id=>{
-    const key='dac'+id.at(-1);
-    return link(key,id,'agent','25G DAC',dacNames[mappedPort(id,key).index===4?1:0],
-      dacNames[mappedPort('agent',key).index-4]);
-  };
-  return [
-    link('ib0','gpu2','gpu1','400G NDR · 01','ibs100','ibs100',ib(0)),
-    link('ib1','gpu2','gpu1','400G NDR · 02','ibs108','ibs108',ib(1)),
-    dac('gpu1'),dac('gpu2'),
-    link('lan1','gpu1','router','1G 管理网','ens31f0'),
-    link('lan2','gpu2','router','1G 管理网','ens31f0'),
-    link('lan3','agent','router','1G 管理网','ens17f0')
-  ];
+  });
 }
 {{ports.js}}
+{{modules.js}}
 const gauges=[
   ['server','在线节点','#5ce4bf','online_nodes','total_nodes'],
   ['gpu','在线 GPU','#a98aff','online_gpus','total_gpus'],
@@ -139,7 +134,13 @@ function renderMetrics(){
     b.innerHTML=`<div><span class="label">${icon(glyph)}${label}</span><span class="value">${value}<small>${suffix}</small></span>${i<2?'<span class="segs">'+segments+'</span>':graph(i)}</div>`;
   });
 }
+const rackMap=mountRackMap($('#roomUnits'),cabinet,d=>{
+  clearSelection();lead=d.id;rack=false;selectView(d.id);
+});
 function render(){
+  for(const {id} of cabinet.contents)rackMap.update(id,statusText(readNode(id)),tone(readNode(id)));
+  const online=cabinet.contents.filter(d=>!stale&&readNode(d.id)?.online).length;
+  $('#roomBadge').innerHTML='<b>'+cabinet.id+'</b><span>'+cabinet.used+' / '+cabinet.capacity+' U</span><span>可采集 '+online+' / '+cabinet.contents.length+'</span>'+icon('next');
   renderMetrics();twin?.syncModel();
   if(view!=='all')renderInspector();
   if(!$('#connections').hidden)renderLinks();
@@ -195,7 +196,8 @@ function gpuPanel(n){
   let content=`<h3>RTX PRO 6000 <small>${n.online&&!stale?n.gpus.length:'—'} / 8</small></h3><div class="slots">${slots}</div>`;
   if(selectedSlot==null)return content;
   const g=readGpu(view,selectedSlot);
-  content+='<h3>GPU '+selectedSlot+' <small>'+esc(g?.bus||'')+'</small></h3>';
+  content+='<h3>GPU '+selectedSlot+' <small>'+esc(g?.bus||'')+'</small></h3>'+
+    '<small class="assetPath">'+esc(devices[view].byKey['gpu'+selectedSlot].path)+'</small>';
   if(!g)return content+'<p class="note">此卡位暂无遥测。</p>';
   return content+line('型号',g.name)+meter('GPU 负载',g.util,unit(g.util,'%'))+
     meter('显存',100*g.mem_used/g.mem_total,g.mem_used+' / '+g.mem_total+' MiB','#64d5fb')+
@@ -204,10 +206,9 @@ function gpuPanel(n){
     line('风扇',unit(g.fan,'%'))+line('性能状态',g.pstate);
 }
 function renderInspector(){
-  const n=readNode(view),box=$('#detail');
+  const n=readNode(view)??{id:view,name:names[view],role:'设备清单',has_gpu:devices[view].modules.some(m=>m.type==='gpu')},box=$('#detail');
   $('#device').innerHTML=names[view]+badge(n);
-  if(!n){box.textContent='等待采样…';return}
-  let html='<p class="sub">'+(view==='router'?'MikroTik CCR2004-16G-2S+':esc(n.name+'  /  '+n.role))+'</p>';
+  let html='<p class="sub">'+devices[view].location+' · '+(view==='router'?'MikroTik CCR2004-16G-2S+':esc(n.name+'  /  '+n.role))+'</p>';
   if(stale)html+='<p class="note">正在重新同步遥测。</p>';
   else if(waiting(n)||missedRequests)html+='<p class="note">重试中 · '+(n.updated_at?'上次读数 '+time(n.updated_at*1000):'等待首次采样')+'</p>';
   else if(!n.online){
@@ -220,6 +221,7 @@ function renderInspector(){
     b.querySelector('b').textContent=unit(load[b.dataset.part],'%');
     b.setAttribute('aria-pressed',activePart===b.dataset.part);
   }
+  if(selectedUnit)html+=unitPanel(selectedUnit);
   if(selectedPort)html+=portDetail(selectedPort);
   if(activePart){
     const cpu=activePart==='cpu';
@@ -227,14 +229,15 @@ function renderInspector(){
       meter(cpu?'处理器负载':'内存占用',load[activePart],unit(load[activePart],'%'),cpu?'#ac92ff':'#50dfef');
     if(view!=='router')html+=cpu?line('型号',n.cpu_model):live?line('已用 / 容量',n.mem_used_gib+' / '+n.mem_total_gib+' GiB'):'';
     else if(!cpu&&live)html+=line('可用 / 容量',n.free_mem+' / '+n.total_mem);
-    html+=boardSummary(n)+'</div>';
+    html+=boardSummary(n)+socketDetail(devices[view],live?n:null,cpu)+'</div>';
   }
   if(view==='router'){
     if(live)html+=line('RouterOS',n.version)+line('CPU 负载',n.cpu_load)+line('可用内存',n.free_mem)+line('总内存',n.total_mem)+line('运行时间',n.uptime);
-    html+=line('端口','16 × RJ45 / 2 × SFP+')+portButtons();
+    html+=line('端口','16 × RJ45 / 2 × SFP+')+portButtons()+modulePanel();
   }else{
-    if(n.has_gpu)html+=gpuPanel(n);
-    html+=portButtons();
+    if(n.has_gpu&&!rear)html+=gpuPanel(n);
+    html+=portButtons()+modulePanel();
+    if(n.has_gpu&&rear)html+=gpuPanel(n);
     html+='<h3>主机</h3>'+line('处理器',n.cpu_model)+boardSummary(n);
     if(live){
       html+=meter('CPU 负载',n.cpu_pct,n.cpu_pct+'%')+meter('内存',n.mem_pct,n.mem_used_gib+' / '+n.mem_total_gib+' GiB','#64d5fb')+
@@ -254,7 +257,7 @@ function renderInspector(){
 }
 function renderLinks(){
   const links=linkData(),summary=snapshot?.summary;
-  replaceContent($('#connections'),'<h2>互联链路</h2><p class="sub">IB 活跃端口　'+(stale?'—':summary.ib_active+' / '+summary.ib_total)+'</p>'+
+  replaceContent($('#linkContent'),'<h2>互联链路</h2><p class="sub">IB 活跃端口　'+(stale?'—':summary.ib_active+' / '+summary.ib_total)+'</p>'+
     links.map(l=>{
       const unknown=stale||[l.from,l.to].some(id=>!readNode(id)?.online||waiting(readNode(id)));
       const active=l.key===selectedLink;

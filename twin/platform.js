@@ -101,7 +101,7 @@ function fanWall(pcb,id,z,tall){
 }
 // Reuse five draw calls per socket for the populated DIMMs, even when a new
 // sample changes the number installed. The slot order is logical EDAC order.
-function memoryBank(parent,memory){
+function memoryBank(parent,memory,id,socket){
   const specs=[[pcbGreen,.036,.327,1.34,.206,0],[memory,.03,.021,1.31,.377,0],
     [black,.052,.174,1.21,.175,0],[cream,.056,.185,.036,.12,-.679],[cream,.056,.185,.036,.12,.679]];
   const chunks=specs.map(([mat,w,h,d,y,z])=>{
@@ -109,20 +109,29 @@ function memoryBank(parent,memory){
     parent.add(inst);inst.count=0;
     return {inst,y,z};
   });
-  const xs=[];
+  const xs=[],logical=[];
+  const marker=box(parent,light(0xffed9d),0,.402,0,.054,.027,1.374);
+  marker.userData.movable=true;marker.visible=false;
+  for(const {inst} of chunks)inst.userData.dimmIndices=logical;
   for(let j=0;j<16;j++){
     const x=(j<8?-1:1)*(.484+(j%8)*.078);
     xs.push(x);
+    const start=parent.children.length;
     box(parent,j%2?black:blue,x,.046,0,.066,.085,1.403);
     box(parent,rim,x,.092,0,.021,.008,1.34);
     for(const side of [-1,1])box(parent,cream,x,.068,side*.706,.064,.095,.051);
+    for(const obj of parent.children.slice(start))obj.userData.dimm=j;
   }
   batch(parent);
   let last='';
   const update=row=>{
+    marker.visible=id===view&&activePart==='ram'&&activeSocket===socket&&activeDimm!=null;
+    if(marker.visible)marker.position.x=xs[activeDimm];
     const mask=row?.map(v=>+!!v).join('')||'1010101010101010';
     if(mask===last)return;
     last=mask;
+    logical.length=0;
+    for(let i=0;i<xs.length;i++)if(mask[i]==='1')logical.push(i);
     const m=new T.Matrix4();
     for(const {inst,y,z} of chunks){
       inst.count=0;
@@ -136,9 +145,9 @@ function memoryBank(parent,memory){
 function xeon(pcb,id,index,z){
   const x=index?1.07:-1.07;
   const bank=group(pcb,x,.225,z),cpu=group(bank),ram=group(bank);
-  cpu.userData={id,part:'cpu'};ram.userData={id,part:'ram'};
+  cpu.userData={id,part:'cpu',socket:index};ram.userData={id,part:'ram',socket:index};
   const core=light(0xab8bff),memory=light(0x48eaff);
-  parts.push({id,core,memory,index,update:memoryBank(ram,memory)});
+  parts.push({id,core,memory,index,update:memoryBank(ram,memory,id,index)});
   box(cpu,black,0,.047,0,.882,.089,1.39);
   box(cpu,bronze,0,.107,0,.84,.049,1.34);
   box(cpu,aluminium,0,.252,0,.771,.26,1.28);
@@ -203,14 +212,14 @@ function gpuTray(g,id){
   for(let k=0;k<2;k++)xeon(pcb,id,k,-1.57);
   for(const side of [-1,1]){
     for(let k=0;k<3;k++){
-      const x=side*(1.98+.068*k);
+      const x=side*(2.055+.046*k);
       harness(pcb,[[x,.34,-.66],[x,.43,-.41],[x,.44,.02],[x,.42,2.7],[x,.32,2.99]],.035,plastic);
     }
     box(pcb,rim,side*2.012,.308,-.441,.31,.16,.27);
   }
   for(let i=0;i<8;i++){
-    const x=(i-3.5)*.484;
-    const card=group(g,x,.33,1.476);card.userData={id,slot:i};
+    const x=(i-3.5)*.423;
+    const card=group(g,x,.33,1.476);card.userData={id,slot:i};card.scale.x=.888;
     const band=light(0x444654);
     box(card,plastic,0,.567,0,.46,1.112,2.971,.048);
     box(card,black,0,1.117,0,.464,.046,2.941);

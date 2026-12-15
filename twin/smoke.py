@@ -58,6 +58,13 @@ with sync_playwright() as p:
     check_level('rack')
     assert not page.locator('#xray').count()
     shot('rack')
+    page.click('#room')
+    check_level('room')
+    assert '11 / 12 U' in page.inner_text('#roomBadge')
+    assert page.locator('#roomUnits button:visible').count()==4
+    shot('room')
+    page.click('#roomBadge')
+    check_level('rack')
     assert page.get_attribute('#audio','aria-pressed')=='false'
     page.click('#audio')
     page.wait_for_selector('#audio[aria-pressed=true]')
@@ -92,26 +99,49 @@ with sync_playwright() as p:
         assert page.is_visible('#detail .partDetail')
     if 'Eagle Stream' in page.inner_text('#detail'):
         assert '系统识别' in page.inner_text('.partDetail')
+    assert page.locator('.dimmGrid button').count()==16
+    page.click('[data-socket="1"]')
+    page.click('[data-dimm="13"]')
+    assert '/gpu2/cpu2.dimm14' in page.inner_text('.partDetail')
     shot('xray')
     page.wait_for_selector('#portPins button:visible')
     assert page.locator('#portPins button:visible').count()==4
-    assert page.locator('.portGrid button').count()==7
+    assert page.locator('.portGrid [data-port]').count()==11
     def check_port(port,*texts):
         page.wait_for_selector(f'.portGrid [data-port="{port}"][aria-pressed=true]',state='attached',timeout=3000)
         detail=page.inner_text('.portDetail')
         assert all(t in detail for t in texts),detail
         assert page.get_attribute('body','data-level')=='inside'
         assert not page.is_visible('#connections')
-    # Pick a bare socket, a connected plug and a cable in the WebGL canvas.
-    page.mouse.click(452,592)
-    check_port(5,'端口 3','未映射')
-    page.mouse.click(691,565)
+    # Pick the hardware in the WebGL canvas, not only its HTML shortcuts.
+    page.click('#rear')
+    page.wait_for_selector('body.rear')
+    page.wait_for_timeout(900)
+    for x,y,key in [(294,335,'fan1'),(197,315,'cx70'),(332,486,'psu2'),(312,565,'ac2')]:
+        page.mouse.click(x,y)
+        page.wait_for_selector(f'.unitGrid [data-unit={key}][aria-pressed=true]',state='attached',timeout=3000)
+        assert '/gpu2/'+key in page.inner_text('.portDetail'),page.inner_text('.portDetail')
+    page.click('.jump [data-unit=psu2]')
+    assert '单路状态' in page.inner_text('.portDetail')
+    shot('rear')
+    page.mouse.click(547,513)
+    check_port(8,'LAN 3','未映射')
+    page.mouse.click(509,520)
     check_port(6,'管理网','CCR2004')
-    page.mouse.click(705,625)
+    page.mouse.click(871,347)
     check_port(4,'25G DAC','Agent','ens9f1np1')
+    page.click('.jump [data-unit=cx4]')
+    assert 'ConnectX-4 Lx' in page.inner_text('.portDetail')
+    page.click('.jump [data-port="5"]')
+    check_port(5,'25G · 1','未映射')
+    page.click('#rear')
     page.click('#portPins [data-port="2"]')
     check_port(2,'NDR 2','GPU-1','ibs108')
     shot('ports')
+    page.click('[data-peer=gpu1]')
+    check_port(2,'NDR 2','GPU-2')
+    page.click('[data-peer=gpu2]')
+    check_port(2,'NDR 2','GPU-1')
     page.click('[data-slot="3"]')
     assert page.get_attribute('[data-slot="3"]','aria-pressed')=='true'
     shot('card')
@@ -155,7 +185,7 @@ with sync_playwright() as p:
     page.click('#dock [data-view=router]')
     assert 'RJ45' in page.inner_text('#detail')
     page.wait_for_selector('#portPins button:visible:has-text("RJ45")')
-    assert page.locator('.portGrid button').count()==18
+    assert page.locator('.portGrid [data-port]').count()==19
     assert page.locator('#portPins button:visible').count()==3
     page.mouse.click(521,496)
     check_port(13,'RJ45 · 13','未映射')
@@ -170,7 +200,7 @@ with sync_playwright() as p:
     assert page.locator('nav button').count()==2
     page.click('#linkPanel')
     page.click('[data-link=lan3]')
-    assert page.locator('#connections button').count()==7
+    assert page.locator('#connections [data-link]').count()==7
     shot('connections')
     page.click('#linkPanel')
     assert page.get_attribute('body','data-level')=='exploded'
@@ -184,6 +214,13 @@ with sync_playwright() as p:
     page=open_page(390,844)
     check_level('rack')
     shot('mobile')
+    page.tap('#room')
+    page.tap('[data-machine=router]')
+    check_level('inside')
+    assert 'CCR2004' in page.inner_text('#device')
+    page.tap('#close')
+    page.tap('#rack')
+    check_level('rack')
     for mode in ('exploded','inside'):
         page.tap('#dock [data-view=gpu2]')
         check_level(mode)

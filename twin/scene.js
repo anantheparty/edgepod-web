@@ -17,8 +17,8 @@ lamp(0xfff6ed,1.54,5,8,5);
 lamp(0xd9e6ff,.93,-6,3,6);
 lamp(0x845dff,2.97,-4,2,-6);
 lamp(0x6f67ef,1.31,6,.4,-3);
-const cards=[],braces={},ducts={},rotors=[],lids={},boards={},parts=[],wires=[];
-const {arrange,swing,machines,ledMats,glowTex,group,box,paint,light}=buildHardware();
+const unitMarks=[],powerLeads=[],cards=[],braces={},ducts={},rotors=[],lids={},boards={},parts=[],wires=[];
+const {arrange,swing,roomModel,machines,ledMats,glowTex,group,box,paint,light}=buildHardware();
 
 // A perspective grid, concentric instrument marks and a sparse particle field.
 const floor=new T.Mesh(new T.PlaneGeometry(150,150),new T.ShaderMaterial({
@@ -91,7 +91,7 @@ for(const obj of [...Object.values(boards),...cards.map(o=>o.card)])obj.traverse
 const pinLayer=$('#portPins');
 let pinDevice='',pins=[];
 function placePins(){
-  pinLayer.hidden=!xray||statsOpen||drawer>.03||suspended||flight||!$('#labels').checked||!$('#wires').checked;
+  pinLayer.hidden=!xray||rear||statsOpen||drawer>.03||suspended||flight||!$('#labels').checked||!$('#wires').checked;
   if(pinLayer.hidden)return;
   if(pinDevice!==view+patchVersion){
     pinDevice=view+patchVersion;
@@ -152,7 +152,7 @@ function placePins(){
 }
 function placeLabels(){
   placePins();
-  const visible=$('#labels').checked&&view==='all'&&!statsOpen&&drawer<.06&&!suspended&&(!flight||(!first&&flight.startFold===fold));
+  const visible=!roomOpen&&$('#labels').checked&&view==='all'&&!statsOpen&&drawer<.06&&!suspended&&(!flight||(!first&&flight.startFold===fold));
   $('#anchors').hidden=!visible;
   if(!visible)return;
   const cabinet=inRack();
@@ -193,15 +193,15 @@ function focus(instant=false){
   if(flight?.opening&&!instant)first=false;
   endScan();hovered=null;labelsDirty=true;pinLayer.hidden=true;
   const gpu=view.startsWith('gpu'),packed=inRack();
-  const w=packed?(mobile?12.62:14):xray?(view==='router'?6.4:8.1):mobile?25.6:24.5;
-  const h=packed?12.92:xray?(view==='router'?5.32:mobile?13.64:12.32):mobile?19.4:20.4;
+  const w=roomOpen?(mobile?42.5:35):rear?(mobile?5.15:5.92):packed?(mobile?12.62:14):xray?(view==='router'?6.4:8.1):mobile?25.6:24.5;
+  const h=roomOpen?31:rear?(gpu?3.99:3.23):packed?12.92:xray?(view==='router'?5.32:mobile?13.64:12.32):mobile?19.4:20.4;
   const roomY=H-head-(mobile?(xray?$('#inspector').offsetHeight:0):0);
   const distance=Math.max(w/(W-side),h/Math.max(160,roomY))*H/(2*Math.tan(T.MathUtils.degToRad(camera.fov*.5)));
   controls.maxDistance=Math.max(62,distance*1.5);
-  const yaw=packed?-.37:xray?outletYaw(view)-.174:-.39;
-  const pitch=packed?12:xray?(gpu?64:55):mobile?43:45;
+  const yaw=roomOpen?-.56:rear?outletYaw(view)+(view==='router'?Math.PI:0):packed?-.37:xray?outletYaw(view)-.174:-.39;
+  const pitch=roomOpen?39:rear?6:packed?12:xray?(gpu?64:55):mobile?43:45;
   arrange(+packed);
-  const target=packed?V(0,2.45,.91):xray?at(view,0,gpu?1.04:.33,view==='router'?.29:.08):V(0,mobile?.27:-.74,0);
+  const target=roomOpen?V(0,1.3,.1):rear?at(view,0,gpu?.83:view==='agent'?.405:.23,view==='router'?-1.06:3.59):packed?V(0,2.45,.91):xray?at(view,0,gpu?1.04:.33,view==='router'?.29:.08):V(0,mobile?.27:-.74,0);
   arrange(fold);
   const opening=first&&animate()&&!document.hidden;
   if(first){
@@ -277,6 +277,13 @@ function measure(instant=true){
   if(instant)updateOffset();
   focus(instant);
 }
+function sheet(){
+  if(mobile&&xray&&H&&W){
+    desiredY=$('#inspector').offsetHeight*.5-12;
+    if(!flight)updateOffset();
+  }
+  dirty=true;labelsDirty=true;
+}
 function syncModel(){
   labelsDirty=true;
   const links=linkData();
@@ -292,7 +299,7 @@ function syncModel(){
     for(const [mat,load,color,key] of [[core,cpu,0xb68bff,'cpu'],[memory,ram,0x49eaf0,'ram']]){
       if(!Number.isFinite(load))mat.color.set(0x5c617a);
       else mat.color.set(color).lerp(new T.Color(0xff694c),load/100);
-      if(view===id&&activePart===key)mat.color.set(0xfff3be);
+      if(view===id&&activePart===key&&(index==null||index===activeSocket))mat.color.set(0xfff3be);
     }
   }
   if(scanning)trackLens();
@@ -329,9 +336,17 @@ function hit(e){
       if(!p.visible){shown=false;break}
       const port=p.userData.port||p.userData.portInstances?.[h.instanceId];
       if(xray&&!statsOpen&&port?.id===view)selected={id:view,port,link:port.link};
+      const item=p.userData.unit||p.userData.unitInstances?.[h.instanceId];
+      if(item&&xray&&!statsOpen&&item.id===view&&!selected?.port)selected={id:view,unit:item};
       if(!selected&&(p.userData.id||p.userData.link))selected=p.userData;
     }
-    if(shown&&selected)return selected;
+    if(shown&&selected){
+      if(selected.part==='ram'){
+        const dimm=h.object.userData.dimm??h.object.userData.dimmIndices?.[h.instanceId];
+        if(dimm!=null)return {...selected,dimm};
+      }
+      return selected;
+    }
   }
   if(!scanning&&!statsOpen&&!rack&&!flight)return nearbyWire(e);
 }
@@ -354,9 +369,11 @@ canvas.addEventListener('pointerup',e=>{
     else setStats(false);
     return;
   }
-  if(found?.port)choosePort(found.port);
+  if(roomOpen){resetRack();return}
+  if(found?.unit)chooseUnit(found.unit);
+  else if(found?.port)choosePort(found.port);
   else if(found?.link)selectCable(found.link);
-  else if(found?.id)selectView(found.id,found.slot??null,found.part??null);
+  else if(found?.id)selectView(found.id,found.slot??null,found.part??null,found.socket,found.dimm);
   else back();
 });
 let lastPick=0;
@@ -371,7 +388,7 @@ canvas.addEventListener('pointermove',e=>{
   const {id,link,slot,part,port}=hover,g=readGpu(id,slot);
   const n=readNode(id),l=link&&linkData().find(item=>item.key===link);
   const info=!stale&&n?.online?(id==='router'?' · CPU '+n.cpu_load:n.has_gpu?' · '+n.gpus.length+' GPU · '+n.gpus.reduce((p,k)=>p+k.power,0).toFixed(1)+' W':' · CPU '+n.cpu_pct+'% · '+n.mem_used_gib+' GiB'):'';
-  tip.textContent=statsOpen?names[id]+' · 查看性能曲线':part?partText(id,part):port&&!link?port.name+' · 未映射':link?(xray?mappedPort(view,link).name+' → '+names[view===l.from?l.to:l.from]+' · ':'')+l?.title+(l?.on?' · '+l.rate.toFixed(2)+' Mbps':''):names[id]+(slot==null?' · '+statusText(n)+info:' / GPU '+slot+' · '+(g?g.temp+'°C · '+g.util+'% · '+g.power+' W':'无遥测'));
+  tip.textContent=roomOpen?cabinet.id+' · 进入机柜':hover.unit?names[id]+' · '+hover.unit.name+(hover.unit.model?' / '+hover.unit.model:''):statsOpen?names[id]+' · 查看性能曲线':part?(hover.socket!=null?'CPU '+(hover.socket+1)+(hover.dimm!=null?' · DIMM '+(hover.dimm+1):'')+' · ':'')+partText(id,part):port&&!link?port.name+' · 未映射':link?(xray?mappedPort(view,link).name+' → '+names[view===l.from?l.to:l.from]+' · ':'')+l?.title+(l?.on?' · '+l.rate.toFixed(2)+' Mbps':''):names[id]+(slot==null?' · '+statusText(n)+info:' / GPU '+slot+' · '+(g?g.temp+'°C · '+g.util+'% · '+g.power+' W':'无遥测'));
   tip.style.left=clamp(e.offsetX+14,8,W-tip.offsetWidth-8)+'px';tip.style.top=Math.max(4,e.offsetY-44-head)+'px';
 });
 canvas.addEventListener('pointerleave',()=>{$('#tip').hidden=true;down=null;hover=null;dirty=true;endScan()});
@@ -394,7 +411,7 @@ function animateDoor(now,moving,dt){
     door=overSince=releaseAt=0;
     return;
   }
-  const point=moving&&!flight&&inRack()&&!statsOpen&&!down&&(hover?.id||hovered&&hovered!=='all');
+  const point=!roomOpen&&moving&&!flight&&inRack()&&!statsOpen&&!down&&(hover?.id||hovered&&hovered!=='all');
   if(!point)overSince=0;
   else{
     if(!overSince)overSince=now;
@@ -457,11 +474,13 @@ function draw(now){
   arrange(fold,drawer);
   if(drawer>0)lineUp();
   const open=(1-fold)*(1-cut)*(1-drawer);
-  floor.visible=drawer<.99;floor.material.uniforms.row.value=drawer;
-  accents.visible=drawer<.15;
+  roomModel.visible=roomOpen&&drawer<.18;
+  floor.visible=!roomOpen&&drawer<.99;floor.material.uniforms.row.value=drawer;
+  accents.visible=!roomOpen&&!rear&&drawer<.15;
   floor.material.uniforms.expanded.value=open;
   hub.visible=open>.01;hub.material.opacity=open;hub.rotation.y=controls.getAzimuthalAngle();
   for(const [id,lid] of Object.entries(lids)){
+    machines[id].visible=!rear||id===view||drawer>0;
     const lift=id===opened?cut*(1-drawer):0;
     lid.position.y=lift*3.7;lid.visible=lift<.46;
     boards[id].visible=lift>.01||scanning;
@@ -477,6 +496,13 @@ function draw(now){
     }
   }
   poseWires(dt,moving);
+  const lit=xray&&!statsOpen&&(hover?.unit||ownerOf(hover?.port)||selectedUnit||ownerOf(selectedPort));
+  for(const {frame,m} of unitMarks)frame.visible=!!lit&&lit.id===m.id&&(lit===m||lit.parent===m.key);
+  for(const {wire,psu,socket,jacket} of powerLeads){
+    const active=lit===wire||lit===psu;
+    socket.visible=$('#cords').checked&&drawer===0;
+    jacket.emissive.set(active?0xf9941e:0x060608);
+  }
   for(const [id,brace] of Object.entries(braces)){
     const slide=xray&&id===view&&selectedSlot!=null&&!statsOpen?3.14:1.55;
     brace.position.z+=moving?(slide-brace.position.z)*(1-Math.exp(-26*dt)):slide-brace.position.z;
@@ -507,4 +533,4 @@ else renderer.compile(scene,camera);
 const observer=new ResizeObserver(()=>measure());
 observer.observe(canvas);observer.observe($('header'));
 syncModel();measure();if(statsOpen)resizeStage();draw(performance.now());renderer.setAnimationLoop(draw);
-return {syncModel,resizeStage,focus:()=>{setSpin(false);measure(false)},zoom,spin:()=>setSpin(!controls.autoRotate),stop:()=>setSpin(false)};
+return {syncModel,sheet,resizeStage,focus:()=>{setSpin(false);measure(false)},zoom,spin:()=>setSpin(!controls.autoRotate),stop:()=>setSpin(false)};

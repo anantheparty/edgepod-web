@@ -1,26 +1,27 @@
 // All routes start in the local coordinate system of the physical jack.
 // Route coordinates below are in decimetres on the deployed floor.
 const routes={
-  ib0:[[-2.53,.18,-1.96],[-2.11,.17,-2.11],[-1.96,.18,-2.53]],
-  ib1:[[-2.61,.38,-2.22],[-2.36,.38,-2.36],[-2.22,.38,-2.61]],
-  dac1:[[-1.74,.86,2.00],[-.04,.90,2.13],[1.81,.99,1.98]],
-  dac2:[[2.05,1.01,-1.48],[2.10,1.01,.28],[2.37,1.02,1.18]],
-  lan1:[[-2.04,1.03,2.83],[-.99,1.07,3.78],[.67,1.06,3.97],[1.26,1.09,4.56]],
-  lan2:[[1.53,1.52,-1.63],[1.29,1.56,-.52],[1.29,1.56,2.20],[1.77,1.45,3.74]],
-  lan3:[[2.58,.70,1.64],[2.36,.77,2.62],[2.15,.79,3.94],[1.82,.81,4.64]]
+  ib0:[[-2.19,.48,-2.17],[-2.31,.44,-.04],[-2.4,.53,1.75]],
+  ib1:[[-1.93,.59,-2.12],[-2.04,.54,-.04],[-2.16,.65,1.53]],
+  dac1:[[-1.64,1.17,-1.83],[.06,1.16,-1.65],[1.59,1.14,-1.46]],
+  dac2:[[1.91,1.21,-2.18],[2.08,1.14,-1.83],[2.43,1.06,-1.68]],
+  lan1:[[-2.31,.29,1.36],[-1.88,.45,3.25],[.55,.71,4.29],[1.21,.95,4.83]],
+  lan2:[[.06,.39,-2.40],[1.37,.48,-1.08],[1.51,.59,2.13],[1.58,.82,3.83]],
+  lan3:[[2.64,.63,.31],[2.37,.77,2.21],[2.21,.79,3.94],[1.82,.81,4.64]]
 };
 // Service loops run beside the trays. Cross the rack only at a U boundary.
 function rackGuides(key,a,b){
   if(key.startsWith('ib')){
+    if(a.x*b.x>0)return [[a.x,a.y-.26,4.08],[a.x,(a.y+b.y)/2,4.35],[b.x,b.y+.32,4.08]];
     const y=key==='ib0'?1.59:1.84;
     return [[a.x,y,4.28],[0,y,4.31],[b.x,y,4.28]];
   }
-  if(key==='dac1')return [[a.x,3.34,4.46],[0,3.51,4.47],[b.x,3.62,4.46]];
-  if(key==='dac2')return [[a.x,2.86,4.52],[1.85,3.31,4.52],[b.x,3.88,4.52]];
-  if(key==='lan1')return [[-2.18,1.65,4.71],[-2.21,2.81,4.71],[-2.21,4.16,4.71],[b.x,4.69,4.71]];
-  const y=key==='lan2'?4.29:4.55;
-  const x=key==='lan2'?2.17:1.81;
-  return [[x,y-.22,4.78],[x*.71,y,4.86],[-.98,y,4.86],[b.x,y+.09,4.78]];
+  if(key==='dac1')return [[2.23,1.66,4.49],[2.23,3.56,4.49],[b.x,3.61,4.49]];
+  if(key==='dac2')return [[1.93,3.42,4.52],[1.73,3.85,4.52],[b.x,3.85,4.52]];
+  if(key==='lan1')return [[-1.99,.55,4.71],[-2.21,2.81,4.71],[-2.21,4.75,4.71],[b.x,4.86,4.71]];
+  const y=key==='lan2'?2.21:3.89;
+  const x=key==='lan2'?-1.96:-1.68;
+  return [[x+.23,y,4.66],[x,y+.32,4.68],[x,4.51,4.68],[b.x,4.66,4.58]];
 }
 const loom=[
   ['ib0',.089,0x1d1f2d],['ib1',.089,0x1d1f2d],
@@ -110,8 +111,14 @@ function routeCable(w,fold,lift){
     rail.set(...guides[j]);
     p.copy(w.waypoints[j]);
     // A confirmed 25G cable may be plugged into the opposite GPU riser.
-    if(w.key==='dac1')p.z+=(a.z-2)*(1-u)**2;
-    if(w.key==='dac2')p.x+=(a.x-2)*(1-u)**2;
+    if(w.key==='dac1'){
+      p.z+=(a.z+1.862)*(1-u)**2;
+      p.z+=(b.z+1.378)*u;
+    }
+    if(w.key==='dac2'){
+      p.x+=(a.x-1.862)*(1-u)**2;
+      p.z+=(b.z+1.665)*u;
+    }
     p.lerp(rail,pack);
     // Keep both plugs attached through the corkscrew, even on interrupted flights.
     const transit=Math.sin(Math.PI*pack)**2;
@@ -126,8 +133,8 @@ function poseWires(dt,moving){
   const enabled=$('#wires').checked&&drawer===0;
   const focus=hover?.link||selectedLink;
   for(const w of wires){
-    w.c.visible=enabled;
-    if(!enabled)continue;
+    w.c.visible=enabled&&(!rear||view!=='router'&&!!mappedPort(view,w.key));
+    if(!w.c.visible)continue;
     const goal=focus===w.key?1:0;
     const lift=!moving||Math.abs(goal-w.lift)<.005?goal:T.MathUtils.lerp(w.lift,goal,1-Math.exp(-16*dt));
     if(w.fold!==fold||w.lift!==lift||w.version!==patchVersion){
@@ -135,7 +142,7 @@ function poseWires(dt,moving){
       w.fold=fold;w.lift=lift;w.version=patchVersion;
     }
     const picked=w.key===focus,related=xray&&mappedPort(view,w.key);
-    const opacity=focus?(picked?1:.17):T.MathUtils.lerp(w.rate>0?1:.83,related?.64:.13,cut);
+    const opacity=rear&&!focus?.22:focus?(picked?1:.17):T.MathUtils.lerp(w.rate>0?1:.83,related?.64:.13,cut);
     w.mat.opacity=opacity;w.tube.renderOrder=picked?4:1;
     w.mat.emissive.set(picked?portTint(w.key):related&&w.key.startsWith('ib')?0x373259:w.rate>0?0x17142e:0x000000);
     for(const {accent,beacon} of w.ends){

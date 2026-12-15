@@ -24,7 +24,7 @@ function buildHardware() {
   function batch(parent) {
     const sets=new Map();
     for(const obj of parent.children){
-      if(!obj.isMesh||obj.userData.movable)continue;
+      if(!obj.isMesh||obj.isInstancedMesh||obj.userData.movable)continue;
       const k=obj.material.uuid+obj.geometry.uuid;
       if(!sets.has(k))sets.set(k,[]);
       sets.get(k).push(obj);
@@ -32,6 +32,8 @@ function buildHardware() {
     for(const list of sets.values()){
       if(list.length<2)continue;
       const inst=new T.InstancedMesh(list[0].geometry,list[0].material,list.length);
+      if(list.some(obj=>obj.userData.unit))inst.userData.unitInstances=list.map(obj=>obj.userData.unit);
+      if(list.some(obj=>obj.userData.dimm!=null))inst.userData.dimmIndices=list.map(obj=>obj.userData.dimm);
       if(list.some(obj=>obj.userData.port))inst.userData.portInstances=list.map(obj=>obj.userData.port);
       list.forEach((obj,i)=>{obj.updateMatrix();inst.setMatrixAt(i,obj.matrix);obj.removeFromParent()});
       inst.computeBoundingSphere();parent.add(inst);
@@ -98,14 +100,6 @@ function buildHardware() {
     c.fillStyle='#404654';for(let i=0;i<16;i++)for(let j=0;j<9;j++)c.fillRect(490+i*25,115+12*j,18,6);
     sticker(c,920,228);
   }));
-  const grill=decal(texture(384,384,(c,w,h)=>{
-    c.translate(192,192);c.lineWidth=6;c.strokeStyle='#555860';
-    for(let r=59;r<190;r+=19){c.beginPath();c.arc(0,0,r,0,7);c.stroke()}
-    c.rotate(Math.PI/4);for(let i=0;i<4;i++){c.fillStyle='#454550';c.fillRect(-6,43,12,205);c.rotate(Math.PI/2)}
-    c.rotate(-Math.PI/4);c.fillStyle='#25252b';c.beginPath();c.arc(0,0,61,0,7);c.fill();
-    c.fillStyle='#efc94c';c.fillRect(-70,-23,140,46);c.fillStyle='#29211f';c.font='bold 24px sans-serif';c.fillText('⚠  12 V',-56,10);
-    for(const x of [-168,168])for(const y of [-168,168])screw(c,x,y,10);
-  }),true);
   const fan=decal(texture(256,256,c=>{
     c.translate(128,128);
     for(let i=0;i<9;i++){c.rotate(Math.PI*2/9);c.fillStyle='#383b45';c.beginPath();c.moveTo(-5,20);c.quadraticCurveTo(-64,56,-51,110);c.lineTo(-4,124);c.quadraticCurveTo(-24,47,15,22);c.fill()}
@@ -178,21 +172,10 @@ function buildHardware() {
     box(g,steelGray,0,h-.044,-ext/2,4.527,.088,6.48+ext,.02);
     panel(g,topMetal,0,h+.003,-ext/2,4.5,6.44+ext,true);
   }
-  function power(g,x,y,z,size,led,id){
-    box(g,steelGray,x,y,z-.25,.86*size,1.22*size,.52,.034);
-    box(g,black,x,y,z+.028,.856*size,1.14*size,.09,.036);
-    const fy=y-.104*size;
-    disc(g,rim,x,fy,z+.082,.409*size);disc(g,black,x,fy,z+.09,.38*size);
-    const blades=panel(g,fan,x,fy,z+.096,.75*size,.75*size);
-    blades.userData.movable=true;rotors.push({id,blades});
-    panel(g,grill,x,fy,z+.105,.804*size,.804*size);
-    box(g,red,x,y+.462*size,z+.116,.815*size,.18*size,.10,.049);
-    box(g,black,x,y+.465*size,z+.17,.47*size,.079*size,.01,.014);
-    box(g,led,x+.32*size,y+.29*size,z+.09,.081*size,.035,.024);
-    box(g,rim,x,y-.553*size,z+.076,.8*size,.044,.02);
-  }
   const ledMats={},cudaBoard=paint(0x1d3136);
   {{platform.js}}
+  {{backplane.js}}
+  {{facility.js}}
   // Schematic processor and memory package on the router.
   function processorBank(parent,id,x,z,base,scale) {
     const bank=group(parent,x,base,z);bank.scale.setScalar(scale);
@@ -240,24 +223,8 @@ function buildHardware() {
     const led=ledMats[id]=light(0x59ffd9);
     const body=group(g),lid=group(g);lids[id]=lid;
     chassis(body,1.75,led);cover(lid,1.75);
-    box(body,steelGray,0,.843,3.14,4.46,1.68,.16);
-    panel(body,vent,0,1.46,3.225,4.36,.34);
-    box(body,dark,0,.84,3.286,3.565,1.35,.18,.026);
-    for(let i=0;i<4;i++){
-      const x=(i-1.5)*.878;
-      power(body,x,.85,3.78,1,led,id);
-      box(body,rim,x,.123,3.245,.84,.095,.06);
-      for(let j=-3;j<4;j++)box(body,black,x+j*.11,.123,3.284,.073,.041,.018);
-      for(const s of [-1,1])box(body,rim,x+s*.305,1.466,3.56,.04,.006,.04);
-    }
-    for(const s of [-1,1]){
-      panel(body,vent,s*2,.99,3.232,.399,1.23);
-      box(body,dark,s*2,1.265,3.25,.253,.53,.082);
-      for(let i=0;i<8;i++)box(body,rim,s*2,1.058+.06*i,3.3,.211,.021,.024);
-      for(let j=0;j<3;j++)box(body,led,s*2,1.5-j*.061,3.31,.07,.029,.022);
-    }
-    for(const p of ports[id])port(body,p,led);
     gpuTray(g,id);
+    rearAssembly(body,boards[id],id);
     batch(body);batch(lid);
   }
   function agent(g){
@@ -265,15 +232,7 @@ function buildHardware() {
     const lid=lids.agent=group(g);
     chassis(g,.887,led);cover(lid,.887);
     agentTray(g);
-    box(g,steelGray,0,.43,3.18,4.48,.79,.102);
-    for(const x of [-1.807,-1.234])power(g,x,.435,3.37,.641,led,'agent');
-    for(const x of [-.479,.471]){
-      panel(g,vent,x,.455,3.243,.88,.67);
-      for(let i=-1;i<2;i++)box(g,steelGray,x,.463+i*.19,3.27,.819,.117,.075);
-    }
-    box(g,0x414fb5,.51,.237,3.33,.41,.154,.092);
-    panel(g,vent,1.58,.453,3.25,1.27,.69);
-    for(const p of ports.agent)port(g,p,led);
+    rearAssembly(g,boards.agent,'agent');
     batch(g);
   }
   function router(g){
@@ -298,6 +257,7 @@ function buildHardware() {
       for(let i=0;i<9;i++)box(pcb,steelGray,x+(i-4)*.093,.349,-.11,.044,.1,.661);
     }
     batch(pcb);
+    for(const m of devices.router.modules)if(m.type==='psu')supply(g,m);
     for(const p of ports.router)port(g,p,led);
     for(let i=0;i<18;i++)box(g,rim,1.055+i*.057,.352,1.046,.018,.095,.013).rotation.z=-.65;
     for(const s of [-1,1])for(let i=0;i<27;i++)box(g,rim,s*2.165,.29,-.81+i*.056,.012,.141,.02).rotation.x=.67;
@@ -307,10 +267,11 @@ function buildHardware() {
   const machines={},platforms=[];
   {{rack.js}}
   const {separate,swing}=buildEnclosure();
-  const rackPose={gpu1:[0,0],gpu2:[1.81,0],agent:[3.6,-.24],router:[4.527,1.84]};
+  const roomModel=buildFacility();
+  const builders={t3dmg:gpu,t3dm:agent,ccr:router};
   for(const [i,id] of circleOrder.entries()){
     const g=machines[id]=group(scene);g.userData.id=id;
-    if(id==='agent')agent(g);else if(id==='router')router(g);else gpu(g,id);
+    builders[devices[id].profile](g,id);
     const platform=platforms[i]=group(scene);foundation(platform);
     if(id==='router')platform.scale.z=.36;else platform.scale.z=1.18;
   }
@@ -322,7 +283,7 @@ function buildHardware() {
     t=Math.min(t/.81,1);
     const u=1-t;
     for(const [i,id] of circleOrder.entries()){
-      const g=machines[id],p=platforms[i],[y,z]=rackPose[id];
+      const g=machines[id],p=platforms[i],[y,z]=devices[id].position;
       const a=outletYaw(id),phase=a-2.44*t;
       const travel=u*u*(3-2*u),r=-6.93*travel;
       const lift=Math.sin(Math.PI*u)**2*(i+1)*1.03;
@@ -330,9 +291,9 @@ function buildHardware() {
       g.rotation.set(0,travel*a-1.32*Math.sin(Math.PI*u),0);g.scale.setScalar(1);
       p.position.copy(g.position);p.rotation.y=g.rotation.y;
       if(id!=='router')p.translateZ(-.62);
-      p.visible=u>.77&&row<.03;p.scale.y=Math.max(.001,(u-.77)/.23);
+      p.visible=(!rear||id===view)&&u>.77&&row<.03;p.scale.y=Math.max(.001,(u-.77)/.23);
     }
   }
   arrange(1);scene.updateMatrixWorld();
-  return {arrange,swing,machines,ledMats,glowTex,group,box,paint,light};
+  return {arrange,swing,roomModel,machines,ledMats,glowTex,group,box,paint,light};
 }

@@ -1,0 +1,14 @@
+.rackMap{padding:13px 15px 15px}
+.rackMap strong{display:block;margin-bottom:10px;font:600 13px var(--mono,monospace);letter-spacing:.06em}
+.rackMap>div{display:grid;grid-template-columns:32px 1fr;gap:3px}
+.rackMap small{display:flex;align-items:center;font:10px var(--mono,monospace);color:#acb4cf}
+.rackMap :is(button,div>span){border-radius:5px;display:flex;align-items:center;justify-content:space-between;min-height:25px;padding-inline:9px}
+.rackMap div>span{font-size:11px;border:1px dashed #959ec651;color:#adb6d0}
+.rackMap button{border:1px solid #a499ff48;background:linear-gradient(116deg,#8d7ffa33,#6e69b515);gap:12px;color:inherit;cursor:pointer;font-size:12px}
+.rackMap button:hover,.rackMap button:focus-visible{border-color:#bba1ff;background-color:#6f5dbe42}
+.rackMap button b{font-weight:550}
+.rackMap button span{font-size:10px;color:#b1b9cf;display:flex;align-items:center;gap:5px}
+.rackMap button span::before{content:"";width:6px;height:6px;border:1px solid currentColor;border-radius:50%}
+.rackMap button span[data-online=true]{color:#5eefc2}
+.rackMap button span[data-online=true]::before{background:currentColor;box-shadow:0 0 7px currentColor}
+.rackMap button span[data-online=retry]{color:#ffcc8f}
