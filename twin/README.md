@@ -10,6 +10,8 @@
 | `navigation.js` | 机柜、展开、透视三级交互，互联线缆与性能抽屉 |
 | `monitor.js` | 设备横排选择、集群与设备指标、历史曲线和时间游标 |
 | `scene.js` 和 `scanner.js` | Three.js 镜头、拾取、扫描透镜、布线和渲染调度 |
+| `platform.js` | 双路 CPU、EDAC 插条、风道、风扇墙、显卡和转接架 |
+| `wiring.js` | 机柜与展开两套走线路径、线缆动画、选择和拾取 |
 | `hardware.js` 和 `rack.js` | 主机、组件、内层机架和外壳。长度单位为分米，+Z 朝向线缆侧 |
 | `audio.js` | Web Audio 合成立体声、空间声像和负载响应 |
 | `rack.webp` 和 `rack-portrait.webp` | 无遥测状态下渲染的横竖屏加载预览 |
@@ -23,6 +25,7 @@
 cd twin
 python3 build.py
 python3 smoke.py
+python3 inventory_test.py
 python3 resilience.py --staged
 python3 build.py --deploy
 modern-web-guidance legacy-scan ../index.html --telemetry=false --json
@@ -32,6 +35,10 @@ modern-web-guidance legacy-scan ../index.html --telemetry=false --json
 
 ## 数据含义
 
-12U 外壳中从下到上依次为 GPU-1、GPU-2、Agent、CCR2004，共占 11U。按实际机柜调整 `hardware.js` 中的 `rackPose`。显卡序号对应采集索引。主板布局、内存条和走线为示意，CPU 和内存显示主机汇总值。展开图显示指定接口的收发合计。透视中可点选网口、插头、线缆和端口标签。详情按当前设备的网卡分别显示收发速率，CCR2004 使用对端服务器网卡的方向和读数。端口配对按模型示意，未映射的端口没有读数。端到端状态无法判断时显示不可测。
+12U 外壳中从下到上依次为 GPU-1、GPU-2、Agent、CCR2004，共占 11U。按实际机柜调整 `hardware.js` 中的 `rackPose`。显卡序号对应采集索引。主板布局参考实拍，CPU 和内存负载显示主机汇总值。展开图显示指定接口的收发合计。透视中可点选网口、插头、线缆和端口标签。详情按当前设备的网卡分别显示收发速率，CCR2004 使用对端服务器网卡的方向和读数。未映射的端口没有读数。接口状态按采样判断，无法判断时显示不可测。
+
+- `nodes[].layout` 根据白名单主板的 DMI 和 EDAC 生成。`dimm_mib` 的两个数组分别表示两个逻辑插槽组，每组按控制器、通道、DIMM 编号排列。缺少完整位置读数时页面标注示意布局。
+- `dac_peers` 仅输出三台已配置设备中有唯一双向 ARP 缓存匹配且两端接口均启用的 25G 接口名。采集不会主动发包探测。缓存可能过期，不能证明物理直连。缺少证据时保留浏览器内上次配对并标记示意。管理口和 IB 按示意配对，路由器端口没有单独的流量采样。
+- `inventory_test.py` 用演示数据交换两个 25G 端口、变更内存条数并撤掉匹配证据，覆盖正常动画。常规浏览器测试覆盖减少动态效果和触屏。
 
 声音优先使用整机功率，其次使用显卡和 CPU 封装功耗。传感器不可用时，GPU 主机依据显卡功耗及 CPU 负载，Agent 依据 CPU 负载。详情列出当前来源。音频默认关闭，隐藏页面时暂停播放。

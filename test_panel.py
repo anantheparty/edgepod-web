@@ -13,6 +13,36 @@ class SnapshotTests(unittest.TestCase):
             dict(power=250, util=10, temp=46, mem_used=1024, mem_total=8192)
         ])
 
+    @patch("panel.time.time", return_value=110)
+    def test_known_point_to_point_adapters(self, _):
+        agent = panel.node_states['agent']
+        agent.update(online=True, updated_at=100,
+                     _dac={'ens9f0np0': dict(self='a', seen=['b'])})
+        self.host['_dac'] = {'ens9f1np1': dict(self='b', seen=['a'])}
+        data = panel.build_snapshot()
+        self.assertEqual(data['dac_peers'], {'gpu1': dict(dev='ens9f1np1', agent='ens9f0np0')})
+        self.assertFalse(any('_dac' in n for n in data['nodes']))
+        # Unique, reciprocal and fresh evidence is necessary for an observed pair.
+        agent['_dac']['ens9f0np0']['seen'] = []
+        self.assertFalse(panel.build_snapshot()['dac_peers'])
+        agent['_dac']['ens9f0np0']['seen'] = ['b', 'other']
+        self.assertFalse(panel.build_snapshot()['dac_peers'])
+        agent['_dac']['ens9f0np0']['seen'] = ['b']
+        agent.update(misses=1)
+        self.assertFalse(panel.build_snapshot()['dac_peers'])
+        agent.update(misses=0, updated_at=60)
+        self.assertFalse(panel.build_snapshot()['dac_peers'])
+
+    def test_slot_inventory(self):
+        import demo
+        data = demo.snapshot(panel.NODES_META, now=3000)
+        for n,counts in zip(data['nodes'], [(16, 8), (16, 16), (7, 7)]):
+            slots = n['layout']['dimm_mib']
+            self.assertEqual([len(row) for row in slots], [16, 16])
+            self.assertEqual(tuple(sum(map(bool,row)) for row in slots), counts)
+            self.assertEqual(sum(map(sum, slots)), n['mem_total_gib']*1024)
+        compile(panel.REMOTE_SCRIPT.split('\n', 1)[1].rsplit('\nPY', 1)[0], '<remote>', 'exec')
+
     def test_device_history(self):
         self.host.update(misses=1, nics=[{"state": "up", "rx_mbps": 15, "tx_mbps": 1}])
         router = dict(cpu_load="4%", total_mem="4GiB", free_mem="3072MiB", rtt_ms=23)

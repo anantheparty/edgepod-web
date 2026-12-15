@@ -19,6 +19,8 @@ def snapshot(nodes, now=None):
     return {
         "demo": True, "ts": now, "nodes": servers, "history": history,
         "router": router,
+        "dac_peers": {"gpu1": dict(dev="ens9f1np1", agent="ens9f1np1"),
+                      "gpu2": dict(dev="ens9f1np1", agent="ens9f0np0")},
         "summary": dict(online_nodes=3, total_nodes=3, online_gpus=16, total_gpus=16,
                         vram_used_gib=last["vram_gib"], vram_total_gib=1536,
                         gpu_power_w=last["power_w"], max_temp_c=last["max_temp"],
@@ -32,10 +34,14 @@ def _devices(nodes, end, t, cards):
     for i, n in enumerate(nodes):
         gpus = cards[i*8:i*8+8]
         cpu = round(32 + 19*sin(t+i), 1)
-        capacity = 1024 if gpus else 512
+        counts = [(16, 8), (16, 16), (7, 7)][i]
+        capacity = sum(counts)*32
+        layout = dict(board="T3DMG" if gpus else "T3DM", revision="VER.B" if gpus else "VER.D",
+                      dimm_mib=[[32768 if j//2 + 8*(j%2) < count else 0 for j in range(16)]
+                                for count in counts])
         used = round(capacity * (.36 + .17*cos(t+i)), 1)
         servers.append({
-            **n, **status, "name": "demo-" + n["id"], "cpu_pct": cpu, "gpus": gpus,
+            **n, **status, "layout": layout, "name": "demo-" + n["id"], "cpu_pct": cpu, "gpus": gpus,
             "mem_used_gib": used, "mem_total_gib": capacity,
             "mem_pct": round(100*used/capacity, 1), "load": [12, 19, 15],
             "uptime_s": 127020, "bios": "Demo", "kernel": "Demo", "numa_nodes": 2,

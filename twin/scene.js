@@ -17,7 +17,7 @@ lamp(0xfff6ed,1.54,5,8,5);
 lamp(0xd9e6ff,.93,-6,3,6);
 lamp(0x845dff,2.97,-4,2,-6);
 lamp(0x6f67ef,1.31,6,.4,-3);
-const cards=[],rotors=[],lids={},boards={},parts=[],wires=[];
+const cards=[],braces={},ducts={},rotors=[],lids={},boards={},parts=[],wires=[];
 const {arrange,swing,machines,ledMats,glowTex,group,box,paint,light}=buildHardware();
 
 // A perspective grid, concentric instrument marks and a sparse particle field.
@@ -69,73 +69,7 @@ hubIcon.colorSpace=T.SRGBColorSpace;
 const hub=new T.Mesh(new T.PlaneGeometry(1.32,1.4),new T.MeshBasicMaterial({map:hubIcon,transparent:true,depthWrite:false}));
 hub.rotation.order='YXZ';hub.rotation.x=-Math.PI/2;hub.position.y=.35;scene.add(hub);
 const at=(id,x,y,z)=>machines[id].localToWorld(V(x,y,z));
-let packed=false;
-function cable(key,bend,sag,depth,radius,color){
-  const link=linkData().find(l=>l.key===key);
-  const [from,to]=[link.from,link.to].map(id=>{
-    const p=mappedPort(id,key);
-    return [id,p.x,p.y,p.z+.06];
-  });
-  const [a,b]=[from,to].map(s=>at(...s));
-  const out=(id,n)=>V(0,0,n).applyQuaternion(machines[id].getWorldQuaternion(new T.Quaternion()));
-  const c=group(scene);c.userData.link=key;
-  for(const [port,p] of [[from,a],[to,b]]){
-    const end=group(c);end.position.copy(p);end.quaternion.copy(machines[port[0]].getWorldQuaternion(new T.Quaternion()));
-    end.userData.port=mappedPort(port[0],key);
-    box(end,0x161628,0,0,.13,.18,.127,.26,.019);
-    box(end,paint(color),0,0,.28,radius*2.55,radius*2.4,.17,.023);
-  }
-  let path;
-  if(packed){
-    const outA=a.clone().add(out(from[0],.99)),outB=b.clone().add(out(to[0],1.12));
-    depth=4.34+(depth-4.5)*.53;
-    const y=Math.max(.34,Math.min(a.y,b.y)-.42+(depth-4.45)*.45);
-    path=[a,a.clone().add(out(from[0],.4)),outA,V(outA.x*.78,y+.04,depth+.23),
-      V((a.x+b.x)*.51+bend*.39,y-.19,depth+.28),V(outB.x*.8,y+.13,depth+.22),outB,b.clone().add(out(to[0],.4)),b];
-    if(Math.abs(a.x-b.x)<1.5)path=[a,outA,V(a.x*.83,(a.y+b.y)*.5,depth),V(b.x*.83,b.y-.19,depth+.17),outB,b];
-  }else{
-    // Every deployed tray faces the cable hub.
-    const plugA=a.clone().add(out(from[0],.67)),plugB=b.clone().add(out(to[0],.67));
-    const mid=plugA.clone().lerp(plugB,.5).multiplyScalar(.44);
-    mid.y=.25+sag*.47;mid.x+=bend;mid.z+=depth-5;
-    // Leave enough strain relief at the socket, then fan adjacent cables out.
-    const slack=([id,x,y,z])=>{
-      const lanes={gpu1:{ib0:.94,ib1:.35,lan1:-.94,dac1:-.3},
-        gpu2:{ib0:-.94,ib1:-.35,dac2:.3,lan2:.94},
-        agent:{lan3:-.61,dac2:.02,dac1:.54},router:{lan1:-.51,lan2:.07,lan3:.4}};
-      return at(id,x+lanes[id][key],y*.8,z+1.72);
-    };
-    path=[a,plugA,slack(from),mid,slack(to),plugB,b];
-  }
-  const curve=new T.CatmullRomCurve3(path);
-  const mat=paint(color,42,0x696477).clone();
-  if(!packed){mat.transparent=true;mat.depthWrite=false}
-  if(key.startsWith('ib')){
-    const tex=document.createElement('canvas');tex.width=64;tex.height=64;
-    const ctx=tex.getContext('2d');ctx.fillStyle='#161722';ctx.fillRect(0,0,64,64);
-    for(let i=-64;i<128;i+=16)for(const s of [-1,1]){
-      ctx.beginPath();ctx.moveTo(i,0);ctx.lineTo(i+s*64,64);ctx.lineWidth=5;ctx.strokeStyle='#474654';ctx.stroke();
-    }
-    const braid=new T.CanvasTexture(tex);braid.wrapS=braid.wrapT=T.RepeatWrapping;
-    braid.repeat.set(28,2);braid.colorSpace=T.SRGBColorSpace;mat.color.set(0xffffff);mat.map=braid;
-  }
-  const tube=new T.Mesh(new T.TubeGeometry(curve,72,radius,10,false),mat);c.add(tube);
-  const photon=group(c);
-  const bead=new T.Mesh(new T.SphereGeometry(radius*1.24,10,8),light(0xf6fdff));photon.add(bead);
-  const halo=new T.Sprite(new T.SpriteMaterial({color:0x4ffff0,map:glowTex,transparent:true,depthWrite:false,blending:T.AdditiveBlending}));
-  halo.scale.setScalar(.53);photon.add(halo);
-  wires.push({key,c,curve,photon,mat,tube,packed,t:Math.random(),rate:0});
-}
-for(packed of [false,true]){
-arrange(+packed);scene.updateMatrixWorld();
-const white=0xe1e2ed;
-for(let i=0;i<2;i++)cable('ib'+i,.064-i*.07,-.45+i*.23,5.42-i*.38,.089,0x151524);
-cable('dac2',-.4,-.07,5.43,.049,white);
-cable('dac1',.094,.18,5.57,.046,white);
-cable('lan2',-.08,.5,4.88,.038,0xffbf28);
-cable('lan1',.318,.16,5.22,.033,white);
-cable('lan3',.01,.91,4.52,.037,0xffc64a);
-}
+{{wiring.js}}
 arrange(1);scene.updateMatrixWorld();
 let fold=1,first=true,opened=null;
 let W,H,head=0,side=0,cut=0,last=0,flight=null,dirty=true,suspended=false,hover=null,down=null,mobile=false;
@@ -159,8 +93,8 @@ let pinDevice='',pins=[];
 function placePins(){
   pinLayer.hidden=!xray||statsOpen||drawer>.03||suspended||flight||!$('#labels').checked||!$('#wires').checked;
   if(pinLayer.hidden)return;
-  if(pinDevice!==view){
-    pinDevice=view;
+  if(pinDevice!==view+patchVersion){
+    pinDevice=view+patchVersion;
     const lines=document.createElementNS('http://www.w3.org/2000/svg','svg');
     lines.setAttribute('aria-hidden','true');pinLayer.replaceChildren(lines);
     const links=linkData();
@@ -259,15 +193,15 @@ function focus(instant=false){
   if(flight?.opening&&!instant)first=false;
   endScan();hovered=null;labelsDirty=true;pinLayer.hidden=true;
   const gpu=view.startsWith('gpu'),packed=inRack();
-  const w=packed?(mobile?12.62:14):xray?(view==='router'?6.4:8.1):mobile?23.5:24.5;
-  const h=packed?12.92:xray?(view==='router'?5.32:11.64):mobile?19.4:20.4;
+  const w=packed?(mobile?12.62:14):xray?(view==='router'?6.4:8.1):mobile?25.6:24.5;
+  const h=packed?12.92:xray?(view==='router'?5.32:mobile?13.64:12.32):mobile?19.4:20.4;
   const roomY=H-head-(mobile?(xray?$('#inspector').offsetHeight:0):0);
   const distance=Math.max(w/(W-side),h/Math.max(160,roomY))*H/(2*Math.tan(T.MathUtils.degToRad(camera.fov*.5)));
   controls.maxDistance=Math.max(62,distance*1.5);
   const yaw=packed?-.37:xray?outletYaw(view)-.174:-.39;
   const pitch=packed?12:xray?(gpu?64:55):mobile?43:45;
   arrange(+packed);
-  const target=packed?V(0,2.45,.91):xray?at(view,0,gpu?1.04:.33,view==='router'?.29:.66):V(0,mobile?.27:-.74,0);
+  const target=packed?V(0,2.45,.91):xray?at(view,0,gpu?1.04:.33,view==='router'?.29:.08):V(0,mobile?.27:-.74,0);
   arrange(fold);
   const opening=first&&animate()&&!document.hidden;
   if(first){
@@ -352,7 +286,8 @@ function syncModel(){
     state.dataset.online=online;state.textContent=statusText(node);
     ledMats[id].color.set(online===true?0x5affbb:online==='retry'?0xffce83:0x59627a);
   }
-  for(const {id,core,memory} of parts){
+  for(const {id,core,memory,update,index} of parts){
+    update?.(readNode(id)?.layout?.dimm_mib?.[index]);
     const {cpu,ram}=hostLoad(id);
     for(const [mat,load,color,key] of [[core,cpu,0xb68bff,'cpu'],[memory,ram,0x49eaf0,'ram']]){
       if(!Number.isFinite(load))mat.color.set(0x5c617a);
@@ -367,7 +302,7 @@ function syncModel(){
     const colors=[0x32eaff,0x9970ff,0xffab42,0xff4646],k=Math.min(2,Math.floor(value*3));
     if(g&&Number.isFinite(k))band.color.set(colors[k]).lerp(new T.Color(colors[k+1]),3*value-k);
     else band.color.set(0x555769);
-    halo.visible=!!g;halo.material.color.copy(band.color);halo.material.opacity=.4+.6*value;
+    halo.visible=!!g;halo.material.color.copy(band.color);halo.material.opacity=.24+.39*value;
 
   }
   for(const w of wires){
@@ -398,6 +333,7 @@ function hit(e){
     }
     if(shown&&selected)return selected;
   }
+  if(!scanning&&!statsOpen&&!rack&&!flight)return nearbyWire(e);
 }
 controls.addEventListener('change',()=>{dirty=true;labelsDirty=true});
 function interrupt(){
@@ -529,23 +465,27 @@ function draw(now){
     const lift=id===opened?cut*(1-drawer):0;
     lid.position.y=lift*3.7;lid.visible=lift<.46;
     boards[id].visible=lift>.01||scanning;
+    if(ducts[id]){
+      const duct=ducts[id],rise=clamp((lift-.47)/.46,0,1);
+      duct.visible=lift>.01&&rise<1&&!scanning;
+      duct.position.y=rise*1.17;
+      duct.userData.finish.opacity=1-rise*rise;
+    }
     if(id!=='router'){
       const projected=at(id,id==='agent'?-1.2:id==='gpu1'?-.7:.7,.5,2.9).project(camera);
       soundscape.position(id,(projected.x+2*offsetX/W*(1-drawer))*(fold>.8?1.45:1.22));
     }
   }
-  for(const w of wires){
-    w.c.visible=$('#wires').checked&&drawer<.025&&(w.packed?fold>.81:fold<.012);
-    w.photon.visible=w.c.visible&&w.rate>0&&moving;
-    if(w.photon.visible){
-      w.t=(w.t+dt*(.17+.109*Math.log10(1+w.rate)))%1;
-      w.photon.position.copy(w.curve.getPointAt(w.t));
-    }
+  poseWires(dt,moving);
+  for(const [id,brace] of Object.entries(braces)){
+    const slide=xray&&id===view&&selectedSlot!=null&&!statsOpen?3.14:1.55;
+    brace.position.z+=moving?(slide-brace.position.z)*(1-Math.exp(-26*dt)):slide-brace.position.z;
   }
   for(const {card,id,slot} of cards){
     card.visible=(id===opened&&cut>.005&&drawer<.94)||scanning;
     if(!card.visible)continue;
-    const y=.33+(xray&&view===id&&slot===selectedSlot?.69:xray&&hover?.id===id&&hover.slot===slot?.18:0);
+    const lift=braces[id]?clamp((braces[id].position.z-2.8)/.34,0,1):0;
+    const y=.33+(xray&&view===id&&slot===selectedSlot?.73*lift:xray&&hover?.id===id&&hover.slot===slot?.042:0);
     card.position.y+=moving?(y-card.position.y)*(1-Math.exp(-17*dt)):y-card.position.y;
   }
   drawEffects(dt,now,moving);

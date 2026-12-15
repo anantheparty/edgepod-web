@@ -86,10 +86,12 @@ with sync_playwright() as p:
     assert page.is_visible('#heat')
     page.click('[data-metric=util]')
     page.click('[data-metric=temp]')
-    for x,y,part in ((450,242,'cpu'),(500,235,'ram')):
+    for x,y,part in ((460,335,'cpu'),(510,330,'ram')):
         page.mouse.click(x,y)
         assert page.get_attribute(f'[data-part={part}]','aria-pressed')=='true'
         assert page.is_visible('#detail .partDetail')
+    if 'Eagle Stream' in page.inner_text('#detail'):
+        assert '系统识别' in page.inner_text('.partDetail')
     shot('xray')
     page.wait_for_selector('#portPins button:visible')
     assert page.locator('#portPins button:visible').count()==4
@@ -101,11 +103,11 @@ with sync_playwright() as p:
         assert page.get_attribute('body','data-level')=='inside'
         assert not page.is_visible('#connections')
     # Pick a bare socket, a connected plug and a cable in the WebGL canvas.
-    page.mouse.click(444,575)
-    check_port(3,'端口 2','未映射')
-    page.mouse.click(692,540)
+    page.mouse.click(452,592)
+    check_port(5,'端口 3','未映射')
+    page.mouse.click(691,565)
     check_port(6,'管理网','CCR2004')
-    page.mouse.click(727,633)
+    page.mouse.click(705,625)
     check_port(4,'25G DAC','Agent','ens9f1np1')
     page.click('#portPins [data-port="2"]')
     check_port(2,'NDR 2','GPU-1','ibs108')
@@ -148,7 +150,7 @@ with sync_playwright() as p:
     assert '内存' in page.inner_text('.partDetail')
     shot('agent')
     page.click('#portPins [data-port="4"]')
-    check_port(4,'GPU-2','ens9f1np1')
+    check_port(4,'GPU-2','ens9f0np0')
     assert page.locator('#portPins button:visible').count()==3
     page.click('#dock [data-view=router]')
     assert 'RJ45' in page.inner_text('#detail')

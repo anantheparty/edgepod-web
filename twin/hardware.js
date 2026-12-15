@@ -156,25 +156,27 @@ function buildHardware() {
     for(let i=start;i<g.children.length;i++)g.children[i].userData.port=p;
   }
   function chassis(g,h,led){
-    box(g,dark,0,.075,0,4.51,.14,6.43,.025);
+    const ext=h>1?1.27:1.18;
+    box(g,dark,0,.075,-ext/2,4.51,.14,6.43+ext,.025);
     for(const s of [-1,1]){
-      box(g,steelGray,s*2.225,h/2,0,.073,h-.02,6.45,.02);
-      panel(g,sideMetal,s*2.264,h/2,0,6.43,h-.038).rotation.y=s*Math.PI/2;
-      box(g,steelGray,s*2.3,h/2,-3.2,.16,h,.13,.024);
-      box(g,dark,s*2.31,h/2,-3.272,.08,h*.6,.02);
+      box(g,steelGray,s*2.225,h/2,-ext/2,.073,h-.02,6.45+ext,.02);
+      panel(g,sideMetal,s*2.264,h/2,-ext/2,6.43+ext,h-.038).rotation.y=s*Math.PI/2;
+      box(g,steelGray,s*2.3,h/2,-3.2-ext,.16,h,.13,.024);
+      box(g,dark,s*2.31,h/2,-3.272-ext,.08,h*.6,.02);
     }
-    box(g,rim,0,h/2,-3.2,4.43,h-.03,.08);
+    box(g,rim,0,h/2,-3.2-ext,4.43,h-.03,.08);
     // Opposite face with hot-swap drive sleds.
     for(let i=0;i<12;i++){
       const x=(i-5.5)*.341;
-      box(g,black,x,h/2,-3.25,.32,h-.14,.09,.025);
-      panel(g,vent,x,h*.55,-3.301,.246,h*.54).rotation.y=Math.PI;
-      box(g,rim,x,.12,-3.33,.27,.065,.064);box(g,led,x,.22,-3.33,.08,.026,.034);
+      box(g,black,x,h/2,-3.25-ext,.32,h-.14,.09,.025);
+      panel(g,vent,x,h*.55,-3.301-ext,.246,h*.54).rotation.y=Math.PI;
+      box(g,rim,x,.12,-3.33-ext,.27,.065,.064);box(g,led,x,.22,-3.33-ext,.08,.026,.034);
     }
   }
   function cover(g,h){
-    box(g,steelGray,0,h-.044,0,4.527,.088,6.48,.02);
-    panel(g,topMetal,0,h+.003,0,4.5,6.44,true);
+    const ext=h>1?1.27:1.18;
+    box(g,steelGray,0,h-.044,-ext/2,4.527,.088,6.48+ext,.02);
+    panel(g,topMetal,0,h+.003,-ext/2,4.5,6.44+ext,true);
   }
   function power(g,x,y,z,size,led,id){
     box(g,steelGray,x,y,z-.25,.86*size,1.22*size,.52,.034);
@@ -189,9 +191,9 @@ function buildHardware() {
     box(g,led,x+.32*size,y+.29*size,z+.09,.081*size,.035,.024);
     box(g,rim,x,y-.553*size,z+.076,.8*size,.044,.02);
   }
-  const ledMats={},cudaBoard=paint(0x1d3136),cardCases=paint(0x242637),cardBand=paint(0x756c54);
-  // Component colors use the node's real aggregate readings. A DIMM bank is
-  // illustrative: the collector has no per-socket / per-DIMM utilization.
+  const ledMats={},cudaBoard=paint(0x1d3136);
+  {{platform.js}}
+  // Schematic processor and memory package on the router.
   function processorBank(parent,id,x,z,base,scale) {
     const bank=group(parent,x,base,z);bank.scale.setScalar(scale);
     const cpu=group(bank),ram=group(bank);
@@ -255,55 +257,14 @@ function buildHardware() {
       for(let j=0;j<3;j++)box(body,led,s*2,1.5-j*.061,3.31,.07,.029,.022);
     }
     for(const p of ports[id])port(body,p,led);
-    const pcb=board(g,id,.263,6.09);
-    for(const side of [-1,1])processorBank(pcb,id,side*1.01,-2.467,.91,.98);
-    for(const side of [-1,1])box(pcb,rim,side*1.01,.61,-2.46,1.03,.62,.96);
-    batch(pcb);
-    for(let i=0;i<8;i++){
-      const x=(i-3.5)*.531;
-      const card=group(g,x,.33,.84);card.userData={id,slot:i};
-      const band=light(0x444654);
-      box(card,black,0,.55,0,.455,1.12,3.88,.049);
-      box(card,cardCases,0,.66,0,.466,1.09,3.78,.04);
-      box(card,cardBand,0,1.176,0,.48,.08,3.81,.024);
-      box(card,black,0,1.205,0,.445,.045,3.76);
-      for(const s of [-1,1])box(card,band,s*.194,1.24,0,.045,.028,3.55);
-      for(let a=0;a<17;a++)box(card,rim,0,1.233,.48+a*.07,.29,.03,.025);
-      box(card,band,0,1.238,-.674,.26,.023,1.6);
-      const flag=light(0xffffff);
-      flag.map=texture(96,120,(c,w,h)=>{c.fillStyle='#161422';c.fillRect(0,0,w,h);c.fillStyle='white';c.font='bold 70px sans-serif';c.textAlign='center';c.fillText(i,w/2,84)});
-      panel(card,flag,0,1.262,.041,.345,.436,true);
-      const halo=panel(card,aura(0x805aff,.54),0,1.28,0,.97,4.9,true);
-      cards.push({card,band,halo,id,slot:i});
-      batch(card);
-      box(body,black,x,.8,-1.572,.51,1.11,.64);
-      const blades=panel(body,fan,x,1.38,-1.572,.49,.49,true);
-      blades.userData.movable=true;rotors.push({id,blades,slot:i});
-    }
+    gpuTray(g,id);
     batch(body);batch(lid);
   }
   function agent(g){
     const led=ledMats.agent=light(0x59ffd9);
     const lid=lids.agent=group(g);
     chassis(g,.887,led);cover(lid,.887);
-    const pcb=board(g,'agent',.183,6.1);
-    for(const side of [-1,1])processorBank(pcb,'agent',side*1.014,-.09,.254,1.019);
-    for(let j=0;j<6;j++){
-      const x=(j-2.5)*.677;
-      box(pcb,black,x,.392,-1.237,.633,.36,.633,.036);
-      const blades=panel(pcb,fan,x,.58,-1.237,.61,.61,true);
-      blades.userData.movable=true;rotors.push({id:'agent',blades});
-      box(pcb,rim,x,.35,-2.309,.57,.203,1.174,.029);
-      box(pcb,steelGray,x,.459,-2.319,.451,.037,.854);
-      box(pcb,led,x,.481,-2.624,.27,.023,.052);
-    }
-    for(let j=0;j<8;j++){
-      const x=(j-3.5)*.473;
-      box(pcb,dark,x,.329,1.843,.378,.158,1.95);
-      for(let k=0;k<3;k++)box(pcb,rim,x,.456,1.19+k*.57,.317,.119,.421);
-      box(pcb,gold,x,.43,2.688,.297,.055,.12);
-    }
-    batch(pcb);
+    agentTray(g);
     box(g,steelGray,0,.43,3.18,4.48,.79,.102);
     for(const x of [-1.807,-1.234])power(g,x,.435,3.37,.641,led,'agent');
     for(const x of [-.479,.471]){
@@ -351,7 +312,7 @@ function buildHardware() {
     const g=machines[id]=group(scene);g.userData.id=id;
     if(id==='agent')agent(g);else if(id==='router')router(g);else gpu(g,id);
     const platform=platforms[i]=group(scene);foundation(platform);
-    if(id==='router')platform.scale.z=.36;
+    if(id==='router')platform.scale.z=.36;else platform.scale.z=1.18;
   }
   // Four independent trays. They clear the rails vertically, corkscrew out
   // around the hub and settle at exact quarter turns. Reverse on return.
@@ -368,6 +329,7 @@ function buildHardware() {
       g.position.set(r*Math.sin(phase),y*t+lift+i*.21*u,z*t+r*Math.cos(phase));
       g.rotation.set(0,travel*a-1.32*Math.sin(Math.PI*u),0);g.scale.setScalar(1);
       p.position.copy(g.position);p.rotation.y=g.rotation.y;
+      if(id!=='router')p.translateZ(-.62);
       p.visible=u>.77&&row<.03;p.scale.y=Math.max(.001,(u-.77)/.23);
     }
   }

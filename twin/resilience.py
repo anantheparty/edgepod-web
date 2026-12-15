@@ -20,9 +20,9 @@ with sync_playwright() as p:
         page.wait_for_selector(f'body[data-level={level}]')
         page.wait_for_selector('#anchors button:visible' if level=='exploded' else '#anchors[hidden]',state='attached')
     # Wait until the GPU frame has reached the same pose as the DOM inspector.
-    page.mouse.move(524,400)
+    page.mouse.move(529,419)
     page.wait_for_selector('#tip:has-text("GPU 3")',timeout=6000)
-    page.mouse.click(524,400)
+    page.mouse.click(529,419)
     selected=page.locator('.slots [aria-pressed=true]')
     assert selected.get_attribute('data-slot',timeout=3000)=='3'
     print('raycast selected GPU 3',flush=True)

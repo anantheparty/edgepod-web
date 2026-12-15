@@ -63,7 +63,7 @@ document.addEventListener('keydown',e=>{
 document.addEventListener('keyup',e=>{if(e.code==='Space')endScan()});
 window.addEventListener('blur',endScan);
 document.addEventListener('visibilitychange',endScan);
-const bounds={gpu1:[4.58,1.81,7.19,.89,.286],gpu2:[4.58,1.81,7.19,.89,.286],agent:[4.59,.948,6.81,.461,.143],router:[4.4,.515,2.23,.236,.04]};
+const bounds={gpu1:[4.58,1.81,8.47,.89,-.341],gpu2:[4.58,1.81,8.47,.89,-.341],agent:[4.59,.948,8.02,.461,-.436],router:[4.4,.515,2.23,.236,.04]};
 const borders={};
 for(const [id,m] of Object.entries(machines)){
   const [w,h,d,y,z]=bounds[id];
@@ -123,14 +123,6 @@ function drawEffects(dt,now,moving){
       skin.material.uniforms.strength.value=strength;
       skin.material.uniforms.clock.value=moving?now*.001:0;
     }
-  }
-  for(const w of wires){
-    if(!w.c.visible)continue;
-    const selected=selectedLink===w.key||hover?.link===w.key;
-    const connected=xray&&mappedPort(view,w.key);
-    const dim=connected?(selectedLink ? .27 : .64):.18;
-    w.mat.opacity=selected?1:1-cut*(1-dim);
-    w.mat.emissive.set(selected?0x8749ff:connected&&w.key.startsWith('ib')?0x383259:w.rate>0?0x191940:0x000000);
   }
   if(moving){
     accents.rotation.y-=dt*.228;

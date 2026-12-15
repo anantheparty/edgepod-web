@@ -181,6 +181,54 @@ for dev in ("ens17f0", "ens17f3", "ens31f0", "ens31f2", "ens9f0np0", "ens9f1np1"
     nics.append({"dev": dev, "state": oper, "speed": spd, "rx": rx, "tx": tx})
 out["nics"] = nics
 
+# DMI and EDAC provide the platform and logical DIMM positions without root.
+def read_text(path):
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+board = read_text("/sys/class/dmi/id/board_name")
+revision = read_text("/sys/class/dmi/id/board_version")
+layout = {}
+if board in ("T3DMG", "T3DM"):
+    layout["board"] = board
+    if re.fullmatch(r"VER\.[A-Z0-9]{1,4}", revision):
+        layout["revision"] = revision
+    slots = [[0]*16 for _ in range(2)]
+    for path in glob.glob("/sys/devices/system/edac/mc/mc*/dimm*"):
+        label = read_text(path + "/dimm_label")
+        m = re.fullmatch(r"CPU_SrcID#([01])_MC#([0-3])_Chan#([01])_DIMM#([01])", label)
+        size = read_text(path + "/size")
+        if m and size.isdecimal():
+            socket, mc, channel, slot = map(int, m.groups())
+            slots[socket][mc*4 + channel*2 + slot] = int(size)
+    if any(map(sum, slots)):
+        layout["dimm_mib"] = slots
+out["layout"] = layout
+
+# Only use the existing cache of the two local DAC interfaces. No probes.
+# Match tokens on the panel, never put interface identifiers from ARP on the API.
+import hashlib
+def token(address):
+    return hashlib.sha256(address.lower().encode()).hexdigest()
+
+dac = {}
+for dev in ("ens9f0np0", "ens9f1np1"):
+    if not any(n["dev"] == dev and n["state"] == "up" for n in nics):
+        continue
+    addr = read_text("/sys/class/net/" + dev + "/address")
+    if re.fullmatch(r"[0-9a-f:]{17}", addr):
+        dac[dev] = {"self": token(addr), "seen": []}
+for ln in read_text("/proc/net/arp").splitlines()[1:]:
+    cols = ln.split()
+    if len(cols) == 6 and cols[5] in dac and cols[2] == "0x2":
+        peers = dac[cols[5]]["seen"]
+        if len(peers) < 8:
+            peers.append(token(cols[3]))
+out["_dac"] = dac
+
 # Internet check via default route + quick DNS/TCP? Just check default route & chrony synced
 try:
     r = subprocess.run(["ip", "route", "show", "default"], capture_output=True, text=True, timeout=2)
@@ -450,6 +498,8 @@ def poll_node_loop(meta: dict) -> None:
                         "disks": payload.get("disks", []),
                         "nics": payload.get("nics", []),
                         "ib": payload.get("ib", []),
+                        "layout": payload.get("layout", {}),
+                        "_dac": payload.get("_dac", {}),
                         "gpus": payload.get("gpus", []),
                         "peermem": payload.get("peermem", False),
                         "has_default_route": payload.get("has_default_route", False),
@@ -582,6 +632,20 @@ def history_loop() -> None:
             history.append(history_point(now, live, router))
 
 
+def confirmed_dacs(nodes: list[dict]) -> dict:
+    """Only accept a unique reciprocal match on the known point-to-point NICs."""
+    active = {n["id"]: n["_dac"] for n in nodes
+              if n.get("online") and not n.get("misses") and n.get("_dac")}
+    pairs = []
+    for gid in ("gpu1", "gpu2"):
+        for dev, g in active.get(gid, {}).items():
+            for peer, a in active.get("agent", {}).items():
+                if set(g["seen"]) == {a["self"]} and set(a["seen"]) == {g["self"]}:
+                    pairs.append((gid, dev, peer))
+    return {gid: dict(dev=dev, agent=peer) for gid, dev, peer in pairs
+            if sum(gid == g or peer == p for g, _, p in pairs) == 1}
+
+
 def build_snapshot() -> dict:
     with state_lock:
         nodes = [dict(node_states[m["id"]]) for m in NODES_META]
@@ -601,6 +665,9 @@ def build_snapshot() -> dict:
             item.update(online=False, rtt_ms=None, misses=max(3, item.get("misses", 0)))
             if "gpus" in item:
                 item["gpus"] = []
+    dacs = confirmed_dacs(nodes)
+    for node in nodes:
+        node.pop("_dac", None)
     online_nodes = sum(1 for n in nodes if n["online"])
     all_gpus = [g for n in nodes if n["online"] for g in n["gpus"]]
     tot_vram_used = round(sum(g["mem_used"] for g in all_gpus) / 1024.0, 1)
@@ -634,6 +701,7 @@ def build_snapshot() -> dict:
             "ib_total": ib_total,
         },
         "nodes": nodes,
+        "dac_peers": dacs,
         "router": router,
         "history": hist,
     }

@@ -69,14 +69,20 @@ function linkData(){
   const active=id=>!stale&&readNode(id)?.online&&!waiting(readNode(id));
   const link=(key,from,to,title,dev,nic2,check=true)=>{
     const n=nic(from,dev),on=!!(active(from)&&active(to)&&n?.state==='up'&&check&&(!nic2||nic(to,nic2)?.state==='up'));
-    return {key,title,from,to,on,dev,nic2,rate:on?n.rx_mbps+n.tx_mbps:0,n};
+    const verified=key.startsWith('dac')&&snapshot?.dac_peers?.[from]?.agent===nic2&&snapshot.dac_peers[from].dev===dev;
+    const evidence=verified&&!stale?(snapshot.demo?'演示配对':'两端缓存匹配'):'接线示意';
+    return {key,title,from,to,on,dev,nic2,evidence,rate:on?n.rx_mbps+n.tx_mbps:0,n};
   };
-  const ib=i=>['gpu1','gpu2'].every(id=>/ACTIVE\b/.test(readNode(id)?.ib?.[i]?.state));
+  const ib=i=>['gpu1','gpu2'].every(id=>/\bACTIVE\b/.test(readNode(id)?.ib?.[i]?.state));
+  const dac=id=>{
+    const key='dac'+id.at(-1);
+    return link(key,id,'agent','25G DAC',dacNames[mappedPort(id,key).index===4?1:0],
+      dacNames[mappedPort('agent',key).index-4]);
+  };
   return [
     link('ib0','gpu2','gpu1','400G NDR · 01','ibs100','ibs100',ib(0)),
     link('ib1','gpu2','gpu1','400G NDR · 02','ibs108','ibs108',ib(1)),
-    link('dac1','gpu1','agent','25G DAC','ens9f1np1','ens9f0np0'),
-    link('dac2','gpu2','agent','25G DAC','ens9f1np1','ens9f1np1'),
+    dac('gpu1'),dac('gpu2'),
     link('lan1','gpu1','router','1G 管理网','ens31f0'),
     link('lan2','gpu2','router','1G 管理网','ens31f0'),
     link('lan3','agent','router','1G 管理网','ens17f0')
@@ -152,7 +158,7 @@ async function refresh(){
     if(!data.summary||!Array.isArray(data.nodes)||!Array.isArray(data.history)||!Number.isFinite(data.ts))throw Error('Invalid snapshot');
     if(snapshot?.ts===data.ts&&Date.now()-lastFresh>12000)throw Error('Unchanged snapshot');
     if(snapshot?.ts!==data.ts)lastFresh=Date.now();
-    snapshot=data;missedRequests=0;stale=false;
+    snapshot=data;missedRequests=0;stale=false;updatePatch();
   }catch{
     missedRequests++;
     stale=!snapshot||missedRequests>=3||Date.now()-lastFresh>30000;
@@ -221,7 +227,7 @@ function renderInspector(){
       meter(cpu?'处理器负载':'内存占用',load[activePart],unit(load[activePart],'%'),cpu?'#ac92ff':'#50dfef');
     if(view!=='router')html+=cpu?line('型号',n.cpu_model):live?line('已用 / 容量',n.mem_used_gib+' / '+n.mem_total_gib+' GiB'):'';
     else if(!cpu&&live)html+=line('可用 / 容量',n.free_mem+' / '+n.total_mem);
-    html+='</div>';
+    html+=boardSummary(n)+'</div>';
   }
   if(view==='router'){
     if(live)html+=line('RouterOS',n.version)+line('CPU 负载',n.cpu_load)+line('可用内存',n.free_mem)+line('总内存',n.total_mem)+line('运行时间',n.uptime);
@@ -229,7 +235,7 @@ function renderInspector(){
   }else{
     if(n.has_gpu)html+=gpuPanel(n);
     html+=portButtons();
-    html+='<h3>主机</h3>'+line('处理器',n.cpu_model);
+    html+='<h3>主机</h3>'+line('处理器',n.cpu_model)+boardSummary(n);
     if(live){
       html+=meter('CPU 负载',n.cpu_pct,n.cpu_pct+'%')+meter('内存',n.mem_pct,n.mem_used_gib+' / '+n.mem_total_gib+' GiB','#64d5fb')+
         line('系统负载',n.load.join(' · '))+line('运行时间',duration(n.uptime_s))+line('NUMA 节点',n.numa_nodes)+
@@ -253,10 +259,10 @@ function renderLinks(){
       const unknown=stale||[l.from,l.to].some(id=>!readNode(id)?.online||waiting(readNode(id)));
       const active=l.key===selectedLink;
       const text=unknown?'不可测':l.on?l.rate.toFixed(2)+' Mbps':'未连接';
-      const extra=active?'<small>'+names[l.from]+' · '+esc(l.dev)+(l.on?'<br>接收 '+l.n.rx_mbps+' / 发送 '+l.n.tx_mbps+' Mbps':'')+'</small>':'';
+      const extra=active?'<small>'+l.evidence+' · '+names[l.from]+' · '+esc(l.dev)+(l.on?'<br>接收 '+l.n.rx_mbps+' / 发送 '+l.n.tx_mbps+' Mbps':'')+'</small>':'';
       return `<button data-link="${l.key}" data-key="${l.key}" aria-pressed="${active}"><span><b>${l.title}</b><small>${names[l.from]} ↔ ${names[l.to]}</small></span><span class="state" data-online="${unknown?'':l.on}">${text}</span>${extra}</button>`;
     }).join('')+
-    '<p class="sub">线缆接法与端口配对为示意。流量取自左列设备对应网卡，显示收发合计。</p>');
+    '<p class="sub">25G 配对优先匹配两端现有记录。无法核实的接法为示意。流量为首端网卡收发合计。</p>');
 }
 {{monitor.js}}
 function renderFallback(){

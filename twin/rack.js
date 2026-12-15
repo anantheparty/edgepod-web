@@ -4,7 +4,7 @@ function buildEnclosure(){
   const body=group(scene),cage=group(body),cap=group(body),base=group(body);
   const graphite=paint(0x292e3c,34,0x333444),edge=paint(0x454a58,50,0x434455);
   const rubber=paint(0x090b12,18,0x13151a);
-  const rear=5.4,front=-4.08,mid=(front+rear)/2,depth=rear-front;
+  const rear=5.4,front=-5.3,mid=(front+rear)/2,depth=rear-front;
   const sides=[],doors=[];
   const boltGeo=new T.CylinderGeometry(.054,.054,.045,8);
   function bolt(p,x,y,z){
@@ -53,7 +53,7 @@ function buildEnclosure(){
   }));
   for(const s of [-1,1]){
     // Inner steel frame, telescopic slides and numbered cage-nut rails.
-    for(const z of [-3.45,3.53]){
+    for(const z of [-4.73,3.53]){
       box(cage,rim,s*2.404,2.7,z,.27,5.53,.162);
       box(cage,edge,s*2.535,2.7,z-.079,.065,5.48,.28);
       const rail=panel(cage,ruler,s*2.404,2.7,z+Math.sign(z)*.083,.243,5.4);
@@ -63,8 +63,8 @@ function buildEnclosure(){
       }
     }
     for(const y of [.06,1.838,3.622,4.529]){
-      box(cage,rim,s*2.347,y,0,.149,.139,7.08);
-      box(cage,steelGray,s*2.445,y,0,.05,.061,6.78);
+      box(cage,rim,s*2.347,y,-.6,.149,.139,8.36);
+      box(cage,steelGray,s*2.445,y,-.6,.05,.061,8.06);
     }
     for(const y of [.03,5.47])box(cage,graphite,s*2.563,y,mid,.18,.15,depth-.23);
     for(const [z,d] of [[rear-.215,1],[front+.215,-1]]){
